@@ -1,19 +1,19 @@
 "use client"
 
-import { useEffect, useTransition, useState, useMemo } from "react"
+import { useEffect, useTransition, useState, useMemo, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
-  Type, PenTool, Settings2, Eye, Plus,
+  PenTool, Settings2, Eye, Plus,
   Loader2, Share2,
   CheckCircle2, BarChart3,
   Zap,
   Upload,
-  Image as ImageIcon,
-  Monitor, PanelRightClose, PanelRight, RefreshCw, Smartphone,
-  Globe, Copy, PartyPopper,
-  X, Mail, Palette, Sparkles, FlaskConical,
+  ExternalLink,
+  Copy, PartyPopper,
+  Mail, Palette, Sparkles, FlaskConical,
 } from "lucide-react"
+import { toast } from "sonner"
 import {
   DndContext,
   closestCenter,
@@ -34,9 +34,6 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-import { FormRenderer } from "@/components/renderer/form-renderer"
 import { FormShareDialog } from "@/components/dashboard/form-share-dialog"
 import { SyntheticPanelModal } from "@/components/dashboard/synthetic-panel-modal"
 
@@ -45,10 +42,13 @@ import { useShallow } from "zustand/react/shallow"
 import { saveAndPublishFormAction } from "@/app/actions/forms"
 import type { Form, QuestionType } from "@/lib/types/form"
 import type { WorkspaceBrandKit } from "@/lib/db/schema"
-import { QUESTION_TYPES } from "@/lib/types/form"
 import { cn } from "@/lib/utils"
 
-import { TYPE_ICONS, SIDEBAR_TYPES, createQuestion } from "@/components/builder/builder-constants"
+import { createQuestion } from "@/components/builder/builder-constants"
+import { FieldPalette } from "@/components/builder/field-palette"
+import { AddQuestionMenu } from "@/components/builder/add-question-menu"
+import { InsertSlot } from "@/components/builder/insert-slot"
+import { PreviewDrawer } from "@/components/builder/preview-drawer"
 import { BuilderTour } from "@/components/builder/builder-tour"
 import { QuestionCard } from "@/components/builder/question-card"
 import { ThemePickerPanel } from "@/components/builder/panels/theme-picker"
@@ -59,6 +59,11 @@ import { PropertiesPanel } from "@/components/builder/panels/properties-panel"
 import { LogicPanel } from "@/components/builder/panels/logic-panel"
 import { OnboardingBanner } from "@/components/shared/onboarding-banner"
 import { ONBOARDING_KEYS, readFlag, setFlag } from "@/lib/utils/onboarding"
+
+/** The platform never changes during a session, so there is nothing to subscribe to. */
+function subscribeNoop(): () => void {
+  return () => {}
+}
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
@@ -121,15 +126,17 @@ export function BuilderClient({
   useEffect(() => {
     setLogicHintDismissed(readFlag(ONBOARDING_KEYS.LOGIC_HINT_DISMISSED))
   }, [])
-  const [previewOpen, setPreviewOpen] = useState(true)
-  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop")
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const modKey = useSyncExternalStore(
+    subscribeNoop,
+    () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl"),
+    () => "Ctrl",
+  )
   const [previewKey, setPreviewKey] = useState<number>(Date.now())
   const [showShareDialog, setShowShareDialog] = useState(false)
   const [showSyntheticModal, setShowSyntheticModal] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [copiedEmbed, setCopiedEmbed] = useState(false)
   const [isPersisting, startPersistTransition] = useTransition()
-  const [fieldSearch, setFieldSearch] = useState("")
   const selectedQuestion = form.questions.find((q) => q.id === selectedQuestionId) ?? null
 
   // Prevent accidental exits with unsaved changes
@@ -148,8 +155,10 @@ export function BuilderClient({
   // Keyboard shortcuts
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      const tag = (e.target as HTMLElement).tagName
-      const isTyping = tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement).isContentEditable
+      const target = e.target
+      const isTyping =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)
 
       const mod = e.metaKey || e.ctrlKey
 
@@ -166,8 +175,7 @@ export function BuilderClient({
       if (mod && e.key === "d" && selectedQuestionId) { e.preventDefault(); duplicateQuestion(selectedQuestionId); return }
       if ((e.key === "Delete" || e.key === "Backspace") && selectedQuestionId) {
         e.preventDefault()
-        deleteQuestion(selectedQuestionId)
-        selectQuestion(null)
+        handleDeleteQuestion(selectedQuestionId)
         return
       }
       if (e.key === "Escape") { selectQuestion(null); return }
@@ -186,7 +194,7 @@ export function BuilderClient({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [selectedQuestionId, form.questions, form.status, hasUnsavedChanges, undo, redo, duplicateQuestion, deleteQuestion, selectQuestion, handleSave])
+  }, [selectedQuestionId, form.questions, form.status, hasUnsavedChanges, undo, redo, duplicateQuestion, handleDeleteQuestion, selectQuestion, handleSave])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -201,8 +209,22 @@ export function BuilderClient({
     if (fromIndex !== -1 && toIndex !== -1) reorderQuestions(fromIndex, toIndex)
   }
 
-  function handleAddQuestion(type: QuestionType) {
-    addQuestion(createQuestion(type, form.id, form.questions.length))
+  function handleAddQuestion(type: QuestionType, index: number = form.questions.length) {
+    const question = createQuestion(type, form.id, index)
+    addQuestion(question, index)
+    // Bring the new question into view once it renders
+    requestAnimationFrame(() => {
+      document.getElementById(`question-${question.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })
+    })
+  }
+
+  function handleDeleteQuestion(questionId: string) {
+    const title = form.questions.find((q) => q.id === questionId)?.title
+    deleteQuestion(questionId)
+    toast("Pergunta excluída", {
+      description: title || undefined,
+      action: { label: "Desfazer", onClick: () => undo() },
+    })
   }
 
   async function handleSave(publish: boolean = false) {
@@ -241,13 +263,18 @@ export function BuilderClient({
           if (publish) {
             if (form.status === "draft") updateFormStatus("published")
             setShowShareDialog(true)
+          } else {
+            toast.success(form.status === "published" ? "Formulário atualizado" : "Alterações salvas")
           }
         } else {
           throw new Error(result.error?.message || "Erro ao salvar")
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Failed to save:", err)
-        alert(err.message || "Erro ao salvar formulário.")
+        toast.error("Não foi possível salvar", {
+          description: err instanceof Error ? err.message : "Tente novamente em instantes.",
+          action: { label: "Tentar de novo", onClick: () => handleSave(publish) },
+        })
       }
     })
   }
@@ -260,15 +287,6 @@ export function BuilderClient({
     setTimeout(() => setCopied(false), 2000)
   }
 
-  function handleCopyEmbed() {
-    const code = `<iframe src="${shareLink}" width="100%" height="600" frameborder="0" style="border:0;border-radius:8px"></iframe>`
-    navigator.clipboard.writeText(code)
-    setFlag(ONBOARDING_KEYS.SHARE_COMPLETED)
-    setCopiedEmbed(true)
-    setTimeout(() => setCopiedEmbed(false), 2000)
-  }
-
-  const shareLink = `${typeof window !== "undefined" ? window.location.origin : "https://formularios.ia"}/f/${form.slug}`
 
   const showLogicHint = useMemo(
     () =>
@@ -277,21 +295,12 @@ export function BuilderClient({
     [form.questions]
   )
 
-  const filteredFields = useMemo(() =>
-    SIDEBAR_TYPES.filter((type) =>
-      !fieldSearch || QUESTION_TYPES[type].label.toLowerCase().includes(fieldSearch.toLowerCase())
-    ), [fieldSearch])
-
-  const filteredSpecialFields = useMemo(() =>
-    (["welcome", "statement", "thank_you"] as QuestionType[]).filter((type) =>
-      !fieldSearch || QUESTION_TYPES[type].label.toLowerCase().includes(fieldSearch.toLowerCase())
-    ), [fieldSearch])
 
   return (
     <div className="flex h-full w-full">
 
       {/* ── LEFT SIDEBAR ─────────────────────────────────────────────── */}
-      <aside className="w-96 flex-shrink-0 border-r bg-card flex flex-col overflow-hidden">
+      <aside className="w-80 flex-shrink-0 border-r bg-card flex flex-col overflow-hidden">
         <div className="p-3 border-b">
           <Tabs value={sidebarTab} onValueChange={(v) => {
             const tab = v as typeof sidebarTab
@@ -310,102 +319,27 @@ export function BuilderClient({
         <ScrollArea className="flex-1">
           <div className="p-4 pb-20">
             {sidebarTab === "fields" && (
-              <div className="space-y-4">
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={fieldSearch}
-                    onChange={(e) => setFieldSearch(e.target.value)}
-                    placeholder="Buscar campo..."
-                    className="w-full h-8 rounded-md border border-input bg-background pl-8 pr-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  />
-                  <Type className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground pointer-events-none" />
-                  {fieldSearch && (
-                    <button onClick={() => setFieldSearch("")} className="absolute right-2 top-2 text-muted-foreground hover:text-foreground">
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
+              <div className="space-y-5">
+                <FieldPalette onAdd={(type) => handleAddQuestion(type)} />
 
-                {filteredFields.length === 0 && filteredSpecialFields.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-4">Nenhum campo encontrado</p>
-                ) : (
-                  <>
-                    {filteredFields.length > 0 && (
-                      <div className="space-y-3">
-                        {!fieldSearch && <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Adicionar Campo</h4>}
-                        <div className="space-y-1.5">
-                          {filteredFields.map((type) => {
-                            const Icon = TYPE_ICONS[type] ?? Type
-                            const meta = QUESTION_TYPES[type]
-                            return (
-                              <button
-                                key={type}
-                                type="button"
-                                title={meta.description}
-                                className="w-full flex items-start gap-3 rounded-xl border border-transparent bg-muted/30 px-3 py-2.5 text-left hover:bg-muted/80 hover:border-border/60 hover:shadow-sm transition-all group"
-                                onClick={() => { handleAddQuestion(type); setFieldSearch("") }}
-                              >
-                                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background shadow-sm border border-border/40 shrink-0 group-hover:scale-105 transition-transform">
-                                  <Icon className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-                                </div>
-                                <div className="flex-1 min-w-0 pt-0.5">
-                                  <div className="text-xs font-semibold text-foreground leading-tight">{meta.label}</div>
-                                  <div className="text-[10px] text-muted-foreground leading-snug mt-0.5 line-clamp-2">{meta.description}</div>
-                                </div>
-                              </button>
-                            )
-                          })}
-                        </div>
+                <div className="rounded-lg bg-muted/50 p-3 space-y-1.5">
+                  <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Atalhos</p>
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                    {[
+                      ["/", "Buscar campo"],
+                      ["↑ ↓", "Navegar"],
+                      [`${modKey} D`, "Duplicar"],
+                      ["Del", "Excluir"],
+                      [`${modKey} Z`, "Desfazer"],
+                      [`${modKey} S`, "Salvar"],
+                    ].map(([key, label]) => (
+                      <div key={label} className="flex items-center gap-1.5">
+                        <dt><kbd className="rounded border bg-background px-1 font-mono text-[10px]">{key}</kbd></dt>
+                        <dd>{label}</dd>
                       </div>
-                    )}
-
-                    {filteredSpecialFields.length > 0 && (
-                      <>
-                        {filteredFields.length > 0 && <Separator />}
-                        <div className="space-y-3">
-                          {!fieldSearch && <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Páginas Especiais</h4>}
-                          <div className="space-y-1.5">
-                            {filteredSpecialFields.map((type) => {
-                              const Icon = TYPE_ICONS[type] ?? Type
-                              return (
-                                <button
-                                  key={type}
-                                  type="button"
-                                  title={QUESTION_TYPES[type].description}
-                                  className="w-full flex items-center gap-3 rounded-xl border border-transparent bg-muted/30 px-3 py-2.5 text-left hover:bg-muted/80 hover:border-border/60 hover:shadow-sm transition-all group"
-                                  onClick={() => { handleAddQuestion(type); setFieldSearch("") }}
-                                >
-                                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background shadow-sm border border-border/40 shrink-0 group-hover:scale-105 transition-transform">
-                                    <Icon className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-                                  </div>
-                                  <div className="flex-1 min-w-0">
-                                    <div className="text-xs font-semibold text-foreground leading-tight">{QUESTION_TYPES[type].label}</div>
-                                  </div>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </>
-                )}
-
-                {!fieldSearch && (
-                  <div className="rounded-md bg-muted/50 p-2.5 space-y-1">
-                    <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Atalhos</p>
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
-                      <span><kbd className="font-mono">↑↓</kbd> Navegar</span>
-                      <span><kbd className="font-mono">Ctrl+D</kbd> Duplicar</span>
-                      <span><kbd className="font-mono">Ctrl+S</kbd> Salvar</span>
-                      <span><kbd className="font-mono">Del</kbd> Excluir</span>
-                      <span><kbd className="font-mono">Ctrl+Z</kbd> Desfazer</span>
-                      <span><kbd className="font-mono">Esc</kbd> Desselecionar</span>
-                      <span><kbd className="font-mono">Ctrl+Y</kbd> Refazer</span>
-                    </div>
-                  </div>
-                )}
+                    ))}
+                  </dl>
+                </div>
               </div>
             )}
 
@@ -465,30 +399,33 @@ export function BuilderClient({
               </span>
             )}
           </Button>
-          {!previewOpen && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-full px-4 h-8 text-xs font-medium text-muted-foreground"
-              onClick={() => setPreviewOpen(true)}
-              title="Abrir painel de preview"
-            >
-              <PanelRight className="mr-1.5 h-4 w-4" /> Preview
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(
+              "rounded-full px-4 h-8 text-xs font-medium transition-all",
+              previewOpen ? "bg-accent text-accent-foreground" : "text-muted-foreground",
+            )}
+            onClick={() => setPreviewOpen((v) => !v)}
+            aria-pressed={previewOpen}
+          >
+            <Eye className="mr-1.5 h-4 w-4" /> Pré-visualizar
+          </Button>
           <Separator orientation="vertical" className="h-4" />
           <Link
             href={`/f/${form.slug}?preview=1`}
             target="_blank"
             className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-            title="Abrir em Nova Guia"
+            title="Abrir em nova guia"
+            aria-label="Abrir formulário em nova guia"
           >
-            <Eye className="h-4 w-4" />
+            <ExternalLink className="h-4 w-4" />
           </Link>
           <Link
             href={`/responses/${form.id}`}
             className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
             title="Ver respostas"
+            aria-label="Ver respostas"
           >
             <BarChart3 className="h-4 w-4" />
           </Link>
@@ -644,39 +581,44 @@ export function BuilderClient({
                   <Plus className="h-6 w-6 text-muted-foreground/70" />
                 </div>
                 <h3 className="text-base font-semibold text-foreground mb-1">Comece a construir</h3>
-                <p className="text-sm">Clique nos campos à esquerda para adicionar perguntas.</p>
+                <p className="text-sm">Escolha um campo à esquerda ou use o botão abaixo.</p>
               </div>
             )}
 
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <DndContext id="builder-questions" sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={form.questions.map((q) => q.id)} strategy={verticalListSortingStrategy}>
-                {form.questions.map((q, i) => (
-                  <QuestionCard
-                    key={q.id}
-                    question={q}
-                    index={i}
-                    isSelected={q.id === selectedQuestionId}
-                    onSelect={() => selectQuestion(q.id)}
-                    onDelete={() => deleteQuestion(q.id)}
-                    onDuplicate={() => duplicateQuestion(q.id)}
-                  />
-                ))}
+                <div>
+                  {form.questions.map((q, i) => (
+                    <div key={q.id} id={`question-${q.id}`} className="scroll-mt-24">
+                      {i > 0 && <InsertSlot index={i} onInsert={handleAddQuestion} />}
+                      <QuestionCard
+                        question={q}
+                        index={i}
+                        isSelected={q.id === selectedQuestionId}
+                        onSelect={() => selectQuestion(q.id)}
+                        onDelete={() => handleDeleteQuestion(q.id)}
+                        onDuplicate={() => duplicateQuestion(q.id)}
+                      />
+                    </div>
+                  ))}
+                </div>
               </SortableContext>
             </DndContext>
 
-            <Button
-              variant="outline"
-              className="w-full h-14 border-dashed text-muted-foreground hover:text-foreground mt-8"
-              onClick={() => handleAddQuestion("short_text")}
-            >
-              <Plus className="mr-2 h-4 w-4" /> Adicionar campo de texto curto
-            </Button>
+            <AddQuestionMenu onAdd={(type) => handleAddQuestion(type)}>
+              <Button
+                variant="outline"
+                className="w-full h-14 border-dashed text-muted-foreground hover:text-foreground mt-6"
+              >
+                <Plus className="mr-2 h-4 w-4" /> Adicionar pergunta
+              </Button>
+            </AddQuestionMenu>
           </div>
           </ScrollArea>
       </main>
 
       {/* ── RIGHT SIDEBAR ────────────────────────────────────────────── */}
-      <aside className="w-80 lg:w-96 flex-shrink-0 border-l bg-card flex flex-col overflow-hidden">
+      <aside className="w-80 flex-shrink-0 border-l bg-card flex flex-col overflow-hidden">
         <div className="flex h-14 items-center border-b px-4">
           {builderMode === "logic" ? (
             <><Zap className="mr-2 h-4 w-4 text-muted-foreground" /><h3 className="font-semibold text-sm">Lógica</h3></>
@@ -707,100 +649,14 @@ export function BuilderClient({
         </ScrollArea>
       </aside>
 
-      {/* ── LIVE PREVIEW PANEL ───────────────────────────────────────── */}
-      {previewOpen && (
-        <div className="w-[420px] shrink-0 border-l bg-muted/20 flex flex-col overflow-hidden">
-          {/* Header: device toggle + refresh + close */}
-          <div className="h-10 border-b flex items-center justify-between px-2 shrink-0 bg-card">
-            <div className="flex items-center gap-1">
-              <Button
-                size="icon"
-                variant={previewDevice === "desktop" ? "secondary" : "ghost"}
-                className="h-7 w-7"
-                onClick={() => setPreviewDevice("desktop")}
-                title="Desktop"
-              >
-                <Monitor className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                size="icon"
-                variant={previewDevice === "mobile" ? "secondary" : "ghost"}
-                className="h-7 w-7"
-                onClick={() => setPreviewDevice("mobile")}
-                title="Mobile"
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-7 w-7"
-                onClick={() => setPreviewKey(Date.now())}
-                title="Reiniciar"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7"
-              onClick={() => setPreviewOpen(false)}
-              title="Fechar preview"
-            >
-              <PanelRightClose className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-
-          {/* Preview content */}
-          <div className="flex-1 overflow-hidden flex items-center justify-center p-3">
-            {form.questions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                <Eye className="h-10 w-10 opacity-20" />
-                <div>
-                  <p className="text-sm font-medium">Nenhuma pergunta ainda</p>
-                  <p className="text-xs mt-1">Adicione campos no painel à esquerda.</p>
-                </div>
-              </div>
-            ) : previewDevice === "mobile" ? (
-              <div className="relative w-[280px] h-[580px] max-h-full rounded-[2.5rem] border-[6px] border-zinc-900 bg-background shadow-xl overflow-hidden flex flex-col shrink-0 ring-1 ring-border/20">
-                <div className="absolute top-0 inset-x-0 h-5 flex justify-center z-50 pointer-events-none">
-                  <div className="w-24 h-5 bg-zinc-900 rounded-b-2xl" />
-                </div>
-                <FormRenderer
-                  key={`panel-mobile-${previewKey}`}
-                  form={form}
-                  className="!min-h-full !justify-start"
-                  onSubmit={async () => {
-                    alert("🎉 Preview concluído. Em modo preview as respostas não são salvas.")
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="relative w-full h-full rounded-lg border bg-background shadow-md overflow-hidden flex flex-col ring-1 ring-border/5">
-                <div className="h-8 border-b flex items-center px-3 gap-1.5 bg-muted/40 shrink-0">
-                  <div className="w-2.5 h-2.5 rounded-full bg-red-400/80" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-yellow-400/80" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-green-400/80" />
-                  <div className="ml-3 flex-1 max-w-xs bg-background rounded text-[9px] text-muted-foreground/60 px-2 py-0.5 select-none flex items-center justify-center border font-mono">
-                    /f/{form.slug || "meu-form"}
-                  </div>
-                </div>
-                <div className="flex-1 relative overflow-auto">
-                  <FormRenderer
-                    key={`panel-desktop-${previewKey}`}
-                    form={form}
-                    className="!min-h-full !justify-start"
-                    onSubmit={async () => {
-                      alert("🎉 Preview concluído. Em modo preview as respostas não são salvas.")
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* ── LIVE PREVIEW (drawer) ───────────────────────────────────── */}
+      <PreviewDrawer
+        form={form}
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        resetKey={previewKey}
+        onReset={() => setPreviewKey(Date.now())}
+      />
 
       {/* ── BUILDER TOUR ─────────────────────────────────────────────── */}
       <BuilderTour />

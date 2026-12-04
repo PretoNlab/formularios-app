@@ -1,4 +1,5 @@
 import { Metadata } from "next"
+import { Toaster } from "sonner"
 import { Header } from "@/components/layout/header"
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ export default function BuilderLayout({
             <div className="flex h-[calc(100vh-4rem)] overflow-hidden bg-background">
                 {children}
             </div>
+            <Toaster position="bottom-center" richColors closeButton />
         </>
     )
 }

@@ -4,7 +4,6 @@ import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { Copy, GripVertical, Trash2, Type } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import type { Question, QuestionType } from "@/lib/types/form"
 import { QUESTION_TYPES } from "@/lib/types/form"
 import { TYPE_ICONS } from "@/components/builder/builder-constants"
@@ -22,55 +21,95 @@ export interface QuestionCardProps {
 export function QuestionCard({ question, index, isSelected, onSelect, onDelete, onDuplicate }: QuestionCardProps) {
   const Icon = TYPE_ICONS[question.type] ?? Type
   const typeLabel = QUESTION_TYPES[question.type as QuestionType]?.label ?? question.type
+  const hasLogic = (question.logicRules?.length ?? 0) > 0
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: question.id })
 
   return (
     <div
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
       onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect() }
+      }}
+      tabIndex={0}
+      aria-current={isSelected ? "true" : undefined}
+      aria-label={`Pergunta ${index + 1}: ${question.title || "Sem título"}`}
       className={cn(
-        "group relative flex items-center gap-4 rounded-xl p-4 transition-all cursor-pointer bg-card border border-transparent hover:bg-accent/30",
-        isSelected ? "ring-2 ring-primary/20 border-primary bg-background shadow-sm" : "",
-        isDragging && "shadow-xl z-10 ring-1 ring-border"
+        "group relative flex items-center gap-3 rounded-xl border bg-card p-4 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        isSelected
+          ? "border-violet-500 shadow-[0_8px_24px_-8px_rgba(124,58,237,0.35)] ring-1 ring-violet-500/30"
+          : "border-border/60 hover:border-border hover:shadow-sm",
+        isDragging && "z-10 opacity-60 shadow-xl",
       )}
     >
-      {/* Notion-style Left Drag Handle */}
-      <div
-        className="absolute -left-3 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center text-muted-foreground/40 hover:text-foreground cursor-grab active:cursor-grabbing p-1 bg-background rounded-md shadow-sm border border-border"
+      <button
+        type="button"
+        className={cn(
+          "-ml-1 flex h-8 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/40 hover:text-foreground cursor-grab active:cursor-grabbing transition-opacity",
+          isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+        )}
         {...attributes}
         {...listeners}
         onClick={(e) => e.stopPropagation()}
-        title="Arrastar para reordenar"
+        aria-label="Arrastar para reordenar"
       >
         <GripVertical className="h-4 w-4" />
+      </button>
+
+      <div
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+          isSelected ? "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300" : "bg-muted text-muted-foreground",
+        )}
+        aria-hidden="true"
+      >
+        <Icon className="h-4 w-4" />
       </div>
 
-      <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted/50 text-xs font-bold text-muted-foreground shrink-0 border border-border/50">
-        {index + 1}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap mb-1">
-          <Badge variant="secondary" className="text-[10px] uppercase font-semibold text-muted-foreground gap-1 bg-muted/50 hover:bg-muted">
-            <Icon className="h-3 w-3" />{typeLabel}
-          </Badge>
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-sm font-medium text-foreground">
+          <span className="mr-1.5 tabular-nums text-muted-foreground">{index + 1}.</span>
+          {question.title || <span className="italic text-muted-foreground/60">Sem título</span>}
           {question.required && (
-            <Badge variant="outline" className="text-[10px] text-destructive border-destructive/20 bg-destructive/5">Obrigatório</Badge>
+            <span className="ml-0.5 text-violet-600" title="Obrigatória" aria-label="obrigatória">*</span>
           )}
-          {index === 0 && <Badge className="text-[10px] bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 border-none">Primeira pergunta</Badge>}
-        </div>
-        <h3 className={cn("font-medium text-sm truncate", isSelected ? "text-foreground" : "text-foreground/80")}>
-          {question.title || <span className="text-muted-foreground/50 italic">Sem título</span>}
         </h3>
+        <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+          {typeLabel}
+          {hasLogic && (
+            <span className="rounded bg-amber-500/10 px-1.5 py-px text-[10px] font-medium text-amber-700 dark:text-amber-400">
+              lógica
+            </span>
+          )}
+        </p>
       </div>
-      <div className="opacity-0 transition-opacity group-hover:opacity-100 flex items-center gap-1 shrink-0">
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
-          onClick={(e) => { e.stopPropagation(); onDuplicate() }} title="Duplicar">
+
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-0.5 transition-opacity",
+          isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+        )}
+      >
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+          onClick={(e) => { e.stopPropagation(); onDuplicate() }}
+          aria-label="Duplicar pergunta"
+          title="Duplicar"
+        >
           <Copy className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-          onClick={(e) => { e.stopPropagation(); onDelete() }} title="Excluir">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          onClick={(e) => { e.stopPropagation(); onDelete() }}
+          aria-label="Excluir pergunta"
+          title="Excluir"
+        >
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>

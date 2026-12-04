@@ -37,15 +37,38 @@ export const TYPE_ICONS: Record<string, React.ElementType> = {
   opinion_scale: SlidersHorizontal,
 }
 
-export const SIDEBAR_TYPES: QuestionType[] = [
-  "short_text", "long_text", "email", "number",
-  "phone", "whatsapp",
-  "cpf", "cnpj", "date",
-  "multiple_choice", "checkbox", "dropdown", "yes_no",
-  "rating", "scale", "nps",
-  "download", "file_upload", "signature",
-  "matrix", "ranking", "opinion_scale",
+export interface FieldGroup {
+  id: string
+  label: string
+  /** Highlighted in the palette (the Brazilian fields are the differentiator). */
+  featured?: boolean
+  types: readonly QuestionType[]
+}
+
+/** Field palette, in display order. Every addable type appears exactly once. */
+export const FIELD_GROUPS: readonly FieldGroup[] = [
+  { id: "brasil", label: "Brasil", featured: true, types: ["cpf", "cnpj", "whatsapp", "phone"] },
+  { id: "texto", label: "Texto", types: ["short_text", "long_text", "email", "number", "date", "url"] },
+  { id: "escolha", label: "Escolha", types: ["multiple_choice", "checkbox", "dropdown", "yes_no", "ranking"] },
+  { id: "avaliacao", label: "Avaliação", types: ["rating", "nps", "scale", "opinion_scale", "matrix"] },
+  { id: "avancado", label: "Avançado", types: ["file_upload", "signature", "download"] },
+  { id: "telas", label: "Telas", types: ["welcome", "statement", "thank_you"] },
 ]
+
+/** Filters the palette by label/description; empty groups are dropped. */
+export function filterFieldGroups(query: string): FieldGroup[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return [...FIELD_GROUPS]
+  return FIELD_GROUPS
+    .map((g) => ({
+      ...g,
+      types: g.types.filter((t) => {
+        const meta = QUESTION_TYPES[t]
+        return meta.label.toLowerCase().includes(q) || meta.description.toLowerCase().includes(q)
+      }),
+    }))
+    .filter((g) => g.types.length > 0)
+}
 
 export function createQuestion(type: QuestionType, formId: string, order: number): Question {
   const hasOptions = ["multiple_choice", "checkbox", "dropdown", "ranking"].includes(type)
