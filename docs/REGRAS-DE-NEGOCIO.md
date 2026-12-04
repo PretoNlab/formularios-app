@@ -25,6 +25,16 @@ Comportamentos do domínio que não são derivados do schema nem óbvios pelo c�
 - Lógica condicional fica em `logicRules` da pergunta de destino (não da origem), avaliada por `src/lib/logic-engine.ts` (função pura, testada).
 - `welcome` e `thank_you` são tipos especiais: **máximo 1 de cada por formulário**.
 
+## Promoções — Cupom garantido
+
+- Telas finais `coupon`, `prize_wheel` (roleta) e `scratch_card` (raspadinha), grupo "Promoção" na paleta. **Todo mundo que chega nela ganha o mesmo prêmio** — roleta e raspadinha são só animação de revelação (todas as fatias mostram o mesmo benefício, para não ser propaganda enganosa). Sem sorte decidindo o prêmio, fica fora da exigência de autorização da Lei 5.768/71. **Prêmios diferentes por sorte não devem ser implementados** sem revisão jurídica (exigiria autorização da SPA/MF pelo promotor).
+- Código único por pessoa, emitido **no servidor** no submit; o cliente nunca escolhe nem informa o código.
+- Um cupom por CPF › WhatsApp › telefone › e-mail (o primeiro que o form coletar). Repetiu → tela "já recebeu". Sem nenhum desses campos, cada resposta ganha um cupom (rate limit de 5/h/IP continua valendo).
+- Estoque opcional; esgotou → tela "esgotaram", a resposta é salva normalmente.
+- Validade em dias (até o fim do último dia). Envio opcional por e-mail (Resend) para o primeiro e-mail respondido.
+- O código fica em `answers.value` da pergunta → aparece em resultados, exportação, Sheets, webhooks e notificação.
+- Ainda não existe: marcar cupom como usado (coluna `redeemed_at` reservada), gating por plano, entrega por WhatsApp.
+
 ---
 
 ## Respostas
@@ -102,6 +112,7 @@ Config armazenada em `integrations.config` (JSONB). Tipo discriminado em `integr
 ## Segurança e privacidade (LGPD)
 
 - IPs são salvos **hashados** com `IP_HASH_SALT` (SHA-256). Sem o salt em produção, o servidor **rejeita respostas**.
+- O identificador usado no "um cupom por pessoa" também é salvo só como hash salgado (`reward_codes.identity_hash`).
 - Toda Server Action/Route Handler que toca dados de form valida **ownership** (workspace do usuário autenticado).
 - Conteúdo de usuário (perguntas, respostas, opções) é tratado como untrusted — sempre `escapeHtml` antes de injetar em e-mail/HTML.
 - Uploads validados por **extensão E MIME type**. Buckets do Storage têm policies separadas por finalidade.

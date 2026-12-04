@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils"
 import { OptionsEditor } from "@/components/builder/editors/options-editor"
 import { DownloadUrlEditor } from "@/components/builder/editors/download-url-editor"
 import { MediaUrlEditor } from "@/components/builder/editors/media-url-editor"
+import { CouponEditor } from "@/components/builder/editors/coupon-editor"
+import { isRewardType } from "@/lib/rewards/coupon"
 
 export function PropertiesPanel({ question }: { question: Question }) {
   const updateQuestion = useBuilderStore((s) => s.updateQuestion)
@@ -52,7 +54,7 @@ export function PropertiesPanel({ question }: { question: Question }) {
         />
       </div>
 
-      <div className="flex items-center justify-between rounded-lg border p-3">
+      {!isRewardType(question.type) && <div className="flex items-center justify-between rounded-lg border p-3">
         <div>
           <p className="text-sm font-medium">Obrigatório</p>
           <p className="text-[11px] text-muted-foreground mt-0.5">Usuário não pode pular</p>
@@ -61,7 +63,14 @@ export function PropertiesPanel({ question }: { question: Question }) {
           checked={question.required}
           onCheckedChange={(v) => updateQuestion(question.id, { required: v })}
         />
-      </div>
+      </div>}
+
+      {isRewardType(question.type) && (
+        <>
+          <Separator />
+          <CouponEditor question={question} />
+        </>
+      )}
 
       {hasOptions && (
         <>
@@ -145,7 +154,7 @@ export function PropertiesPanel({ question }: { question: Question }) {
         </>
       )}
 
-      {["welcome", "statement", "thank_you"].includes(question.type) && (
+      {(["welcome", "statement", "thank_you"].includes(question.type) || isRewardType(question.type)) && (
         <>
           <Separator />
           <div className="space-y-4">

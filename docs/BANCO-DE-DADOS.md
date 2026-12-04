@@ -18,10 +18,11 @@ workspaces
         ├─< questions
         ├─< responses
         │     └─< answers
-        └─< integrations
+        ├─< integrations
+        └─< reward_codes (também → questions, responses)
 ```
 
-Total: **9 tabelas**.
+Total: **10 tabelas**.
 
 ---
 
@@ -154,6 +155,24 @@ Unique: `(responseId, questionId)` — uma resposta por pergunta por sessão.
 | `enabled` | boolean | Se está ativa (default `true`) |
 | `config` | JSONB | URL do webhook, e-mail destinatário, etc. |
 | `lastTriggeredAt` | timestamp | — |
+
+### reward_codes
+
+Cupons emitidos pela tela "Cupom garantido" (`coupon`). Migration `0007_promo_reward_codes.sql` (com RLS ligado e sem policies: só o servidor lê).
+
+| Coluna | Tipo | Descrição |
+|--------|------|-----------|
+| `id` | UUID PK | — |
+| `formId` | UUID FK → forms | Cascade delete |
+| `questionId` | UUID FK → questions | A tela de cupom. Cascade delete |
+| `responseId` | UUID FK → responses | Resposta que ganhou o cupom. Cascade delete |
+| `code` | text | Ex: `PROMO-K7P2QX` (também salvo em `answers.value` da pergunta) |
+| `identityHash` | text \| null | Hash salgado de CPF/WhatsApp/telefone/e-mail — um cupom por pessoa. `null` = sem identificador |
+| `expiresAt` | timestamp \| null | Fim do último dia de validade |
+| `redeemedAt` | timestamp \| null | Reservado para "marcar como usado" (ainda sem UI) |
+| `createdAt` | timestamp | — |
+
+Unique: `(questionId, code)` e `(questionId, identityHash)`.
 
 ### credit_transactions
 

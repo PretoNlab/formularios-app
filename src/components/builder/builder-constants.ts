@@ -3,7 +3,7 @@ import {
   ListTodo, CheckSquare, ChevronDown, ToggleLeft,
   Star, TrendingUp, Presentation, MessageSquare,
   PartyPopper, Paperclip, PenTool, Download, MessageCircle, CreditCard, Building2,
-  Grid3X3, Trophy, SlidersHorizontal,
+  Grid3X3, Trophy, SlidersHorizontal, Ticket, Disc3, Sparkles,
 } from "lucide-react"
 import type { Question, QuestionType, QuestionProperties } from "@/lib/types/form"
 import { QUESTION_TYPES } from "@/lib/types/form"
@@ -35,6 +35,9 @@ export const TYPE_ICONS: Record<string, React.ElementType> = {
   matrix: Grid3X3,
   ranking: Trophy,
   opinion_scale: SlidersHorizontal,
+  coupon: Ticket,
+  prize_wheel: Disc3,
+  scratch_card: Sparkles,
 }
 
 export interface FieldGroup {
@@ -53,6 +56,7 @@ export const FIELD_GROUPS: readonly FieldGroup[] = [
   { id: "avaliacao", label: "Avaliação", types: ["rating", "nps", "scale", "opinion_scale", "matrix"] },
   { id: "avancado", label: "Avançado", types: ["file_upload", "signature", "download"] },
   { id: "telas", label: "Telas", types: ["welcome", "statement", "thank_you"] },
+  { id: "promocao", label: "Promoção", types: ["coupon", "prize_wheel", "scratch_card"] },
 ]
 
 /** Filters the palette by label/description; empty groups are dropped. */
@@ -89,6 +93,9 @@ export function createQuestion(type: QuestionType, formId: string, order: number
     matrix:          { matrixRows: ["Item 1", "Item 2", "Item 3"], matrixColumns: ["Ruim", "Regular", "Bom", "Ótimo"] },
     ranking:         { options: [{ id: crypto.randomUUID(), label: "1ª opção" }, { id: crypto.randomUUID(), label: "2ª opção" }, { id: crypto.randomUUID(), label: "3ª opção" }] },
     opinion_scale:   { scaleMin: 1, scaleMax: 5, scaleMinLabel: "Discordo totalmente", scaleMaxLabel: "Concordo totalmente" },
+    coupon:          { couponPrefix: "PROMO", couponDiscount: "10% OFF", couponValidityDays: 30, contentAlign: "center" },
+    prize_wheel:     { couponPrefix: "PROMO", couponDiscount: "10% OFF", couponValidityDays: 30, contentAlign: "center" },
+    scratch_card:    { couponPrefix: "PROMO", couponDiscount: "10% OFF", couponValidityDays: 30, contentAlign: "center" },
   }
 
   const defaultTitles: Partial<Record<QuestionType, string>> = {
@@ -107,6 +114,9 @@ export function createQuestion(type: QuestionType, formId: string, order: number
     matrix:          "Avalie cada item abaixo",
     ranking:         "Ordene as opções por preferência",
     opinion_scale:   "Qual o seu nível de concordância?",
+    coupon:          "Obrigado! Aqui está seu cupom 🎉",
+    prize_wheel:     "Obrigado! Gire a roleta e ganhe 🎉",
+    scratch_card:    "Obrigado! Raspe e descubra seu prêmio 🎉",
   }
 
   return {

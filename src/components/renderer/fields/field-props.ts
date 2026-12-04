@@ -1,4 +1,5 @@
 import type { AnswerValue, Question } from "@/lib/types/form"
+import type { CouponScreenState } from "@/lib/rewards/coupon"
 
 /**
  * Base props shared by every field component.
@@ -22,4 +23,6 @@ export interface FieldProps {
     onSubmit: () => void
     /** Whether the parent is currently submitting (disable interactive elements) */
     isSubmitting?: boolean
+    /** Coupon screen only: result of issuing the coupon on submit. */
+    couponState?: CouponScreenState
 }

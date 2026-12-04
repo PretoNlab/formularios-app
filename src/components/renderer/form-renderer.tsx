@@ -12,6 +12,12 @@ import { FIELD_COMPONENTS } from "@/components/renderer/fields"
 import { FormStyles } from "@/components/renderer/form-styles"
 import { computeHiddenQuestions, resolveNextIndex } from "@/lib/logic-engine"
 import { isSafeUrl } from "@/lib/utils/safe-url"
+import { REWARD_TYPES, toCouponScreenState, type CouponScreenState, type SubmitOutcome } from "@/lib/rewards/coupon"
+
+/** Screens with no answer to collect. */
+const LAYOUT_TYPES: ReadonlySet<string> = new Set(["welcome", "statement", "thank_you", ...REWARD_TYPES])
+/** Reaching one of these submits the form and ends it there. */
+const END_SCREEN_TYPES: ReadonlySet<string> = new Set(["thank_you", ...REWARD_TYPES])
 
 // Re-export FormStyles so existing imports keep working
 export { FormStyles } from "@/components/renderer/form-styles"
@@ -72,7 +78,7 @@ export interface FormRendererProps {
     /** The full form definition including questions and theme */
     form: Form
     /** Called with the final answers Record when the form completes */
-    onSubmit?: (answers: Record<string, AnswerValue>) => Promise<void>
+    onSubmit?: (answers: Record<string, AnswerValue>) => Promise<SubmitOutcome | void>
     /** Called each time the user advances a question (partial response tracking) */
     onProgress?: (questionId: string, value: AnswerValue) => void
     /** Override the initial renderer state (useful for resuming partial responses) */
@@ -119,10 +125,11 @@ export function FormRenderer({
 
     const currentQ = questions[state.currentQuestionIndex]
     const isLastQuestion = state.currentQuestionIndex >= questions.length - 1
-    const isLayoutQ =
-        currentQ?.type === "welcome" ||
-        currentQ?.type === "statement" ||
-        currentQ?.type === "thank_you"
+    const isLayoutQ = currentQ ? LAYOUT_TYPES.has(currentQ.type) : false
+    const isEndScreen = currentQ ? END_SCREEN_TYPES.has(currentQ.type) : false
+
+    // What the coupon screen shows; filled in from the submit outcome.
+    const [couponState, setCouponState] = useState<CouponScreenState>({ kind: "preview" })
 
     // ── Answer helpers ──
     const currentAnswer = currentQ ? state.answers[currentQ.id] ?? null : null
@@ -168,18 +175,24 @@ export function FormRenderer({
         const nextIdx = resolveNextIndex(state.currentQuestionIndex, questions, latestAnswers, hidden)
 
         const nextQuestion = questions[nextIdx]
-        const isNextThankYou = nextQuestion?.type === "thank_you"
+        const isNextEnd = nextQuestion ? END_SCREEN_TYPES.has(nextQuestion.type) : false
 
-        if (nextIdx >= questions.length || isLastQuestion || isNextThankYou) {
+        if (nextIdx >= questions.length || isLastQuestion || isNextEnd) {
             setState((s) => ({ ...s, isSubmitting: true }))
+            let outcome: SubmitOutcome | void = undefined
+            let failed = false
             try {
-                await onSubmit?.(latestAnswers)
+                if (onSubmit) outcome = await onSubmit(latestAnswers)
+            } catch (err: unknown) {
+                failed = true
+                console.error("[form submit]", err)
             } finally {
+                if (onSubmit) setCouponState(toCouponScreenState(outcome, failed))
                 setState((s) => ({
                     ...s,
                     isSubmitting: false,
                     isComplete: true,
-                    ...(isNextThankYou ? { currentQuestionIndex: nextIdx } : {}),
+                    ...(isNextEnd ? { currentQuestionIndex: nextIdx } : {}),
                 }))
             }
             return
@@ -243,7 +256,9 @@ export function FormRenderer({
     const cssVars = getThemeCSSVariables(theme)
 
     // ── Completed screen ──
-    if (state.isComplete && !questions.find((q) => q.type === "thank_you")) {
+    // Completed without landing on an end screen (no thank-you/coupon screen,
+    // or logic ended the form before reaching it).
+    if (state.isComplete && !isEndScreen) {
         return (
             <div className={`ff-root ${className}`} style={cssVars as React.CSSProperties}>
                 <FormStyles headingFont={theme.font.heading} bodyFont={theme.font.body} />
@@ -281,7 +296,7 @@ export function FormRenderer({
         settings.showQuestionNumbers && !isLayoutQ
             ? questions
                 .slice(0, state.currentQuestionIndex + 1)
-                .filter((q) => q.type !== "welcome" && q.type !== "thank_you" && q.type !== "statement")
+                .filter((q) => !LAYOUT_TYPES.has(q.type))
                 .length
             : null
 
@@ -296,11 +311,10 @@ export function FormRenderer({
             <FormStyles headingFont={theme.font.heading} bodyFont={theme.font.body} />
 
             {settings.showProgressBar && !state.isComplete && (() => {
-                const LAYOUT = new Set(["welcome", "statement", "thank_you"])
-                const inputTotal = questions.filter((q) => !LAYOUT.has(q.type)).length
+                const inputTotal = questions.filter((q) => !LAYOUT_TYPES.has(q.type)).length
                 const inputAnswered = questions
                     .slice(0, state.currentQuestionIndex + 1)
-                    .filter((q) => !LAYOUT.has(q.type)).length
+                    .filter((q) => !LAYOUT_TYPES.has(q.type)).length
                 return inputTotal > 0
                     ? <ProgressBar current={inputAnswered} total={inputTotal} />
                     : null
@@ -381,6 +395,7 @@ export function FormRenderer({
                             value={currentAnswer}
                             onChange={setAnswer}
                             onSubmit={goNext}
+                            couponState={couponState}
                         />
                     </div>
 

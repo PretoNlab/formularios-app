@@ -215,6 +215,14 @@ const downloadPropsSchema = z.object({
   downloadButtonAlign: z.enum(["left", "center", "right", "full"]).default("center"),
 })
 
+const couponPropsSchema = z.object({
+  couponPrefix: z.string().max(40).optional(),
+  couponDiscount: z.string().max(60).optional(),
+  couponValidityDays: z.number().int().min(1).max(3650).optional(),
+  couponStock: z.number().int().min(1).optional(),
+  couponSendEmail: z.boolean().optional(),
+})
+
 const emptyPropsSchema = z.object({}).default({})
 
 function parseProperties(type: QuestionType, raw: unknown): QuestionProperties {
@@ -246,6 +254,10 @@ function parseProperties(type: QuestionType, raw: unknown): QuestionProperties {
       return layoutPropsSchema.parse(raw)
     case "download":
       return downloadPropsSchema.parse(raw)
+    case "coupon":
+    case "prize_wheel":
+    case "scratch_card":
+      return couponPropsSchema.parse(raw ?? {})
     case "email":
     case "url":
     case "cpf":

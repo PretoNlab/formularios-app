@@ -5,6 +5,14 @@ import { useSearchParams } from "next/navigation"
 import { FormRenderer } from "@/components/renderer/form-renderer"
 import type { Form } from "@/lib/types/form"
 import type { AnswerValue } from "@/lib/db/schema"
+import type { RewardResult, SubmitOutcome } from "@/lib/rewards/coupon"
+
+function isRewardResult(value: unknown): value is RewardResult {
+  if (typeof value !== "object" || value === null || !("status" in value)) return false
+  const { status } = value
+  if (status === "already_claimed" || status === "sold_out") return true
+  return status === "issued" && "code" in value && typeof value.code === "string"
+}
 
 interface FormRendererPageProps {
   form: Form
@@ -105,8 +113,8 @@ export function FormRendererPage({ form, isPreview }: FormRendererPageProps) {
     }).catch(() => { })
   }, [isPreview])
 
-  async function handleSubmit(answers: Record<string, AnswerValue>) {
-    if (isPreview) return
+  async function handleSubmit(answers: Record<string, AnswerValue>): Promise<SubmitOutcome> {
+    if (isPreview) return { preview: true }
 
     const response = await fetch("/api/responses/submit", {
       method: "POST",
@@ -123,13 +131,21 @@ export function FormRendererPage({ form, isPreview }: FormRendererPageProps) {
     if (response.status === 202) {
       // Offline — SW queued the response
       setOfflineQueued(true)
-      return
+      return { offline: true }
     }
 
+    const data: unknown = await response.json().catch(() => null)
+
     if (!response.ok) {
-      const data = await response.json().catch(() => ({}))
-      throw new Error((data as { error?: string }).error ?? "Erro ao enviar resposta.")
+      const message =
+        typeof data === "object" && data !== null && "error" in data && typeof data.error === "string"
+          ? data.error
+          : "Erro ao enviar resposta."
+      throw new Error(message)
     }
+
+    const reward = typeof data === "object" && data !== null && "reward" in data ? data.reward : undefined
+    return isRewardResult(reward) ? { reward } : {}
   }
 
   // Helper to parse prefilled initial state from URL parameters (e.g. from Brevo emails)

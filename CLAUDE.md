@@ -95,7 +95,7 @@ supabase/        # migrations e storage-setup.sql
 ## Regras de negócio (resumo)
 
 - **Forms:** slug único, status `draft|published|closed`, só `published` aceita respostas, auto-save 2s no builder.
-- **Perguntas:** 26 tipos (5 categorias), ordem por `order`, lógica condicional em `logicRules` da pergunta de destino.
+- **Perguntas:** 29 tipos (6 categorias, incl. `coupon`/`prize_wheel`/`scratch_card` em "Promoção"), ordem por `order`, lógica condicional em `logicRules` da pergunta de destino.
 - **Respostas:** parciais persistem (`completedAt=null`), núcleo de submit em `lib/submit-response-core.ts` (função pura), rate limit 5/hora/IP.
 - **Planos:** `free|pro|business|founder`. Quotas de form/resposta + créditos pay-per-use paralelos.
 - **IA:** geração e análise via Gemini, cobra créditos por chamada.

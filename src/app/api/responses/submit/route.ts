@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   const rawIp = getClientIp(req.headers)
 
   try {
-    await submitResponseCore({
+    const result = await submitResponseCore({
       formId: parsed.data.formId,
       answers: parsed.data.answers as Record<string, AnswerValue>,
       clientMeta: parsed.data.clientMeta,
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       responseId: parsed.data.responseId,
       honeypot: parsed.data.honeypot,
     })
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, ...result })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro ao enviar resposta."
     return NextResponse.json({ error: message }, { status: 400 })

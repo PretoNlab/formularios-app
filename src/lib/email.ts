@@ -320,3 +320,77 @@ export async function sendAutoResponderEmail({
     html,
   })
 }
+
+/** Formats an ISO date as dd/mm/aaaa in Brasília time. */
+function formatDateBR(iso: string): string {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" }).format(new Date(iso))
+}
+
+export async function sendCouponEmail({
+  toEmail,
+  formTitle,
+  screenTitle,
+  code,
+  discount,
+  expiresAt,
+  instructions,
+}: {
+  toEmail: string
+  formTitle: string
+  screenTitle: string
+  code: string
+  discount: string | null
+  expiresAt: string | null
+  instructions: string | null
+}) {
+  const discountHtml = discount
+    ? `<p style="margin:0 0 8px;color:#111827;font-size:28px;font-weight:800;letter-spacing:-0.5px;">${escapeHtml(discount)}</p>`
+    : ""
+  const expiryHtml = expiresAt
+    ? `<p style="margin:12px 0 0;color:#6b7280;font-size:13px;">Válido até ${escapeHtml(formatDateBR(expiresAt))}</p>`
+    : ""
+  const instructionsHtml = instructions
+    ? `<p style="margin:24px 0 0;color:#374151;font-size:14px;line-height:1.6;">${escapeHtml(instructions).replace(/\n/g, "<br />")}</p>`
+    : ""
+
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;padding:40px 0;">
+    <tr><td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+        <tr>
+          <td style="background:#0f0f0f;padding:28px 32px;">
+            <p style="margin:0;color:#ffffff;font-size:18px;font-weight:700;letter-spacing:-0.3px;">${escapeHtml(formTitle)}</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:32px;text-align:center;">
+            <p style="margin:0 0 20px;color:#374151;font-size:16px;">${escapeHtml(screenTitle)}</p>
+            ${discountHtml}
+            <div style="display:inline-block;margin-top:8px;padding:14px 24px;border:2px dashed #111827;border-radius:10px;font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:3px;color:#111827;">${escapeHtml(code)}</div>
+            ${expiryHtml}
+            ${instructionsHtml}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 32px;background:#f9fafb;border-top:1px solid #f0f0f0;">
+            <p style="margin:0;color:#9ca3af;font-size:12px;text-align:center;">
+              Enviado via <a href="${appUrl}" style="color:#6b7280;text-decoration:none;">formularios.ia</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`
+
+  await resend.emails.send({
+    from,
+    to: toEmail,
+    subject: cleanEmailSubject(`Seu cupom: ${discount ?? formTitle}`),
+    html,
+  })
+}

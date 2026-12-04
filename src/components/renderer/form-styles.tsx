@@ -370,6 +370,66 @@ const FF_CSS = `
 }
 .ff-download-btn:hover { opacity: 0.85; }
 
+/* ── Cupom garantido ── */
+.ff-coupon { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 8px 0 4px; }
+.ff-coupon-ticket {
+  position: relative; box-sizing: border-box; width: 100%; max-width: 380px;
+  padding: 22px 20px 18px;
+  border: 2px dashed color-mix(in srgb, var(--ff-accent) 70%, transparent);
+  border-radius: calc(var(--ff-radius) + 4px);
+  background: color-mix(in srgb, var(--ff-accent) 8%, transparent);
+}
+.ff-coupon-discount { margin: 0 0 10px; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; color: var(--ff-accent); line-height: 1.1; }
+.ff-coupon-code {
+  display: block; margin: 0 auto; padding: 10px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.45rem; font-weight: 700; letter-spacing: 0.12em;
+  color: var(--ff-text); user-select: all; word-break: break-all;
+}
+.ff-coupon-copy {
+  margin-top: 12px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 20px; border: none; border-radius: var(--ff-radius);
+  background: var(--ff-accent); color: var(--ff-bg);
+  font-family: var(--ff-font-body), system-ui, sans-serif; font-size: 0.95rem; font-weight: 700;
+  cursor: pointer; transition: opacity 0.15s;
+}
+.ff-coupon-copy:hover { opacity: 0.9; }
+.ff-coupon-meta { margin: 0; color: var(--ff-muted); font-size: 0.9rem; }
+.ff-coupon-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ff-muted) 18%, transparent);
+  color: var(--ff-muted); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em;
+}
+.ff-coupon-message { margin: 0; color: var(--ff-text); font-size: 1.05rem; max-width: 380px; }
+
+/* ── Roleta (revelação) ── */
+.ff-wheel { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 4px 0; }
+.ff-wheel-stage { position: relative; width: 260px; max-width: 100%; }
+.ff-wheel-disc { display: block; width: 100%; height: auto; border-radius: 50%; box-shadow: 0 10px 30px color-mix(in srgb, var(--ff-accent) 30%, transparent); }
+.ff-wheel-slice-a { fill: var(--ff-accent); }
+.ff-wheel-slice-b { fill: color-mix(in srgb, var(--ff-accent) 22%, var(--ff-card)); }
+.ff-wheel-label-a { fill: var(--ff-bg); font: 700 15px system-ui, sans-serif; }
+.ff-wheel-label-b { fill: var(--ff-text); font: 700 15px system-ui, sans-serif; }
+.ff-wheel-hub { fill: var(--ff-card); stroke: var(--ff-accent); stroke-width: 4; }
+.ff-wheel-pointer {
+  position: absolute; top: -6px; left: 50%; transform: translateX(-50%); z-index: 1;
+  width: 0; height: 0; border-left: 13px solid transparent; border-right: 13px solid transparent;
+  border-top: 24px solid var(--ff-text); filter: drop-shadow(0 2px 2px rgba(0,0,0,0.25));
+}
+.ff-cta-btn:disabled { opacity: 0.6; cursor: default; transform: none; }
+
+/* ── Raspadinha (revelação) ── */
+.ff-scratch { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.ff-scratch-area { position: relative; width: 100%; max-width: 380px; }
+.ff-scratch-cover {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border-radius: calc(var(--ff-radius) + 4px); cursor: grab; touch-action: none;
+}
+.ff-scratch-skip {
+  background: none; border: none; color: var(--ff-muted); font-size: 0.85rem;
+  text-decoration: underline; cursor: pointer; font-family: var(--ff-font-body), system-ui, sans-serif;
+}
+
 /* ── File upload ── */
 .ff-upload {
   border: 2px dashed var(--ff-muted);

@@ -155,6 +155,14 @@ Campos de layout não coletam dados — estruturam o fluxo do formulário.
 | **Declaração** | Texto informativo no meio do formulário (sem input) |
 | **Tela de agradecimento** | Última tela após o envio. Máximo 1 por formulário. |
 
+### Promoção
+
+| Tipo | Descrição |
+|------|-----------|
+| **Cupom garantido** | Tela final que entrega um código de desconto único para quem responde (ex: `PROMO-K7P2QX`), com botão de copiar. Configure o benefício ("10% OFF"), o prefixo do código, a validade em dias, a quantidade disponível e o envio por e-mail. Cada pessoa recebe só um cupom, identificada pelo CPF, WhatsApp, telefone ou e-mail que respondeu. O código aparece nas respostas e na exportação. Máximo 1 tela de prêmio por formulário. |
+| **Roleta de prêmios** | Igual ao Cupom garantido, mas o respondente gira uma roleta para revelar o cupom. Todas as fatias mostram o mesmo benefício: todo mundo ganha. |
+| **Raspadinha** | Igual ao Cupom garantido, mas o respondente raspa a tela (com o dedo ou o mouse) para revelar o cupom. Tem também o botão "Revelar sem raspar". |
+
 ### Configurando uma pergunta
 
 Clique em qualquer pergunta no canvas para selecioná-la. O **painel direito** mostra:

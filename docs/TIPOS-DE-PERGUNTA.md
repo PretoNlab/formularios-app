@@ -1,6 +1,6 @@
 # Tipos de Pergunta
 
-Registry completo dos 26 tipos suportados, suas categorias e onde cada peça vive no código.
+Registry completo dos 29 tipos suportados, suas categorias e onde cada peça vive no código.
 
 > **Carregar este doc quando:** for adicionar, editar ou debugar um tipo de pergunta, mexer no renderer ou no editor de propriedades.
 
@@ -64,11 +64,28 @@ Registry completo dos 26 tipos suportados, suas categorias e onde cada peça viv
 | `matrix` | Matriz (grade) | sim |
 | `ranking` | Ranking | sim |
 
+### Promo (3)
+| Tipo | Label | Observação |
+|---|---|---|
+| `coupon` | Cupom garantido | tela final |
+| `prize_wheel` | Roleta de prêmios | mesmo cupom, revelado girando uma roleta (todas as fatias = mesmo benefício) |
+| `scratch_card` | Raspadinha | mesmo cupom, revelado raspando (canvas; botão "Revelar sem raspar" para acessibilidade) |
+
+Máximo **1 tela de prêmio** (qualquer dos 3) por form, validado ao publicar. Os três compartilham o motor (`REWARD_TYPES`/`isRewardType` em `lib/rewards/coupon.ts`); roleta e raspadinha só mudam a animação de revelação e **não sorteiam nada**. Se não há cupom a revelar (esgotado, já resgatado, erro), a animação é pulada.
+
+**Como o motor de cupom funciona:**
+- É uma **tela final** (igual `thank_you`): chegar nela envia o form. No renderer, `LAYOUT_TYPES`/`END_SCREEN_TYPES` em `form-renderer.tsx`.
+- O código é **emitido no servidor** dentro da transação do submit (`issueCouponInTx` em `lib/db/queries/rewards.ts`) e devolvido em `POST /api/responses/submit` → `{ ok, reward }`.
+- O servidor **refaz a navegação** com a lógica do form (`findReachedCoupon` em `lib/rewards/coupon.ts`); se a lógica não leva ao cupom, nada é emitido. Resposta enviada pelo cliente para a pergunta `coupon` é descartada.
+- **Um por pessoa:** identidade = primeiro CPF › WhatsApp › telefone › e-mail respondido, normalizado e hasheado com `IP_HASH_SALT` (`reward_codes.identity_hash`). Sem nenhum desses campos, cada resposta ganha um cupom.
+- **Estoque** opcional (`couponStock`), com lock `FOR UPDATE` na pergunta para não vender além.
+- Propriedades: `couponPrefix`, `couponDiscount`, `couponValidityDays`, `couponStock`, `couponSendEmail` (envia via Resend para o primeiro e-mail respondido).
+
 ---
 
 ## Sidebar do builder ≠ FIELD_COMPONENTS
 
-`FIELD_COMPONENTS` tem os 26 tipos. `QUESTION_TYPE_GROUPS` (sidebar do builder) hoje expõe um subconjunto — alguns tipos existem como componente mas não aparecem no painel de adicionar pergunta. Ao adicionar tipo novo, atualizar **ambos**.
+`FIELD_COMPONENTS` tem os 29 tipos. A paleta do builder usa `FIELD_GROUPS` em `src/components/builder/builder-constants.ts` (o teste garante que todo tipo aparece exatamente uma vez). `QUESTION_TYPE_GROUPS` em `question-types.ts` é legado. Ao adicionar tipo novo, atualizar `QUESTION_TYPES`, `FIELD_COMPONENTS`, `FIELD_GROUPS`, `TYPE_ICONS` e `parseProperties` (import JSON).
 
 ---
 
@@ -85,6 +102,7 @@ Registry completo dos 26 tipos suportados, suas categorias e onde cada peça viv
 | `matrix` | `Record<rowId, colId>` |
 | `file_upload` | `{ fileUrl, fileName }` |
 | `signature` | `{ dataUrl }` (PNG base64) |
+| `coupon`, `prize_wheel`, `scratch_card` | `string` (código emitido, ex: `PROMO-K7P2QX`) — gravado pelo servidor, nunca pelo respondente |
 | `welcome`, `statement`, `thank_you`, `download` | sem `answer` (não capturam resposta) |
 
 > **Bug histórico:** respostas salvas antes do commit `f1775fd8` em `multiple_choice`, `dropdown` e `checkbox` armazenam `opt.id` (UUID) em vez do label. Novas respostas estão corretas.

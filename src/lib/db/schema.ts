@@ -188,6 +188,27 @@ export const integrations = pgTable("integrations", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
+// ─── Promoções (cupons) ───
+
+// Um cupom emitido por uma tela "Cupom garantido". `identityHash` (CPF,
+// WhatsApp, telefone ou e-mail normalizado + salt) garante um cupom por
+// pessoa sem guardar o dado em claro aqui; `null` = resposta sem identificador.
+export const rewardCodes = pgTable("reward_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  formId: uuid("form_id").references(() => forms.id, { onDelete: "cascade" }).notNull(),
+  questionId: uuid("question_id").references(() => questions.id, { onDelete: "cascade" }).notNull(),
+  responseId: uuid("response_id").references(() => responses.id, { onDelete: "cascade" }).notNull(),
+  code: text("code").notNull(),
+  identityHash: text("identity_hash"),
+  expiresAt: timestamp("expires_at"),
+  redeemedAt: timestamp("redeemed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  questionCodeIdx: uniqueIndex("reward_question_code_idx").on(table.questionId, table.code),
+  questionIdentityIdx: uniqueIndex("reward_question_identity_idx").on(table.questionId, table.identityHash),
+  formIdx: index("reward_form_idx").on(table.formId),
+}))
+
 // ─── Credits ───
 
 export const creditTransactions = pgTable("credit_transactions", {
@@ -368,6 +389,13 @@ export interface QuestionProperties {
   // Matrix
   matrixRows?: string[]
   matrixColumns?: string[]
+
+  // Cupom garantido
+  couponPrefix?: string
+  couponDiscount?: string
+  couponValidityDays?: number
+  couponStock?: number
+  couponSendEmail?: boolean
 }
 
 export interface QuestionOption {

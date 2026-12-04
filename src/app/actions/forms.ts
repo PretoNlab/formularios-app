@@ -17,6 +17,7 @@ import { forms, users } from "@/lib/db/schema"
 import { eq, and, sql as drizzleSql } from "drizzle-orm"
 import { upsertQuestions, type UpsertQuestionInput } from "@/lib/db/queries/questions"
 import { builderPayloadSchema, type BuilderPayload } from "@/lib/builder-payload"
+import { validateCouponScreens } from "@/lib/rewards/coupon"
 import { FORM_TEMPLATES } from "@/config/templates"
 import { type ApiResponse } from "@/lib/types/form"
 import { requireUser, requireFormOwner } from "@/lib/auth"
@@ -163,6 +164,8 @@ export async function saveAndPublishFormAction(
   try {
     const { form, user } = await requireFormOwner(formId)
     const data = parsePayload(payload)
+    const couponError = validateCouponScreens(data.questions)
+    if (couponError) throw new Error(couponError)
 
     const publishing = shouldPublish && form.status === "draft"
     if (publishing) await assertCanPublish(user.id)

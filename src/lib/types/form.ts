@@ -27,10 +27,13 @@ export const QUESTION_TYPES = {
   matrix: { label: "Matriz", icon: "▦", category: "advanced", hasOptions: true, description: "Grade de avaliação com linhas e colunas" },
   ranking: { label: "Ranking", icon: "🏆", category: "advanced", hasOptions: true, description: "Ordene itens por preferência" },
   opinion_scale: { label: "Escala de Opinião", icon: "◧", category: "rating", hasOptions: false, description: "Escala segmentada com rótulos" },
+  coupon: { label: "Cupom garantido", icon: "🎟️", category: "promo", hasOptions: false, description: "Tela final que entrega um cupom único a quem responde" },
+  prize_wheel: { label: "Roleta de prêmios", icon: "🎡", category: "promo", hasOptions: false, description: "Gire a roleta para revelar o cupom — todo mundo ganha" },
+  scratch_card: { label: "Raspadinha", icon: "🪙", category: "promo", hasOptions: false, description: "Raspe para revelar o cupom — todo mundo ganha" },
 } as const
 
 export type QuestionType = keyof typeof QUESTION_TYPES
-export type QuestionCategory = "input" | "selection" | "rating" | "layout" | "advanced"
+export type QuestionCategory = "input" | "selection" | "rating" | "layout" | "advanced" | "promo"
 
 export interface Question {
   id: string
@@ -79,6 +82,13 @@ export interface QuestionProperties {
   // Matrix
   matrixRows?: string[]
   matrixColumns?: string[]
+
+  // Cupom garantido
+  couponPrefix?: string
+  couponDiscount?: string
+  couponValidityDays?: number
+  couponStock?: number
+  couponSendEmail?: boolean
 }
 
 export interface QuestionOption {

@@ -37,6 +37,7 @@ export function PreviewDrawer({ form, open, onOpenChange, resetKey, onReset }: P
 
   async function handleSubmit() {
     toast.success("Preview concluído", { description: "No modo preview as respostas não são salvas." })
+    return { preview: true }
   }
 
   return (

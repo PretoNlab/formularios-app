@@ -4,15 +4,21 @@ import { createHash } from "crypto"
 import { db } from "@/lib/db/client"
 import { forms, questions, responses, answers, users } from "@/lib/db/schema"
 import { getIntegrationsByForm, updateIntegration } from "@/lib/db/queries/integrations"
-import { sendResponseNotification, sendFirstResponseEmail, sendAutoResponderEmail } from "@/lib/email"
+import { sendResponseNotification, sendFirstResponseEmail, sendAutoResponderEmail, sendCouponEmail } from "@/lib/email"
 import { appendGoogleSheetsRow } from "@/lib/google-sheets"
+import { hashCouponIdentity, issueCouponInTx } from "@/lib/db/queries/rewards"
+import { REWARD_TYPES, findReachedCoupon, pickCouponIdentity, type RewardResult } from "@/lib/rewards/coupon"
+import { isQuestionType } from "@/lib/builder-payload"
 import type { AnswerValue, FormSettings, IntegrationConfig } from "@/lib/db/schema"
+import type { Question } from "@/lib/types/form"
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const RATE_LIMIT_MAX = 5
 const RATE_LIMIT_WINDOW_MIN = 60
 const NON_INPUT_TYPES = new Set(["welcome", "thank_you", "statement"])
+/** Filled by the server (never by the respondent) — e.g. the issued coupon code. */
+const SERVER_FILLED_TYPES: ReadonlySet<string> = new Set(REWARD_TYPES)
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // ─── Validation schemas (exported so callers can reuse) ───────────────────────
@@ -124,6 +130,11 @@ async function isRateLimited(formId: string, ipHash: string): Promise<boolean> {
 
 // ─── Core submission logic ────────────────────────────────────────────────────
 
+export interface SubmitResult {
+  /** Present when the respondent reached a "Cupom garantido" screen. */
+  reward?: RewardResult
+}
+
 export async function submitResponseCore(params: {
   formId: string
   answers: Record<string, AnswerValue>
@@ -138,12 +149,12 @@ export async function submitResponseCore(params: {
   userAgent: string | null
   responseId?: string
   honeypot?: string
-}): Promise<void> {
+}): Promise<SubmitResult> {
   const { formId, answers: parsedAnswers, clientMeta = {}, ipHash, userAgent, responseId, honeypot } = params
 
   // Bot protection: if honeypot was filled, quietly discard without database or quota impact
   if (honeypot && honeypot.trim().length > 0) {
-    return
+    return {}
   }
 
   // 1. Fetch form for status + settings validation
@@ -202,17 +213,22 @@ export async function submitResponseCore(params: {
       required: questions.required,
       type: questions.type,
       title: questions.title,
+      description: questions.description,
       order: questions.order,
+      properties: questions.properties,
+      logicRules: questions.logicRules,
     })
     .from(questions)
     .where(and(eq(questions.formId, formId), isNull(questions.archivedAt)))
     .orderBy(asc(questions.order))
 
-  const validQuestionIds = new Set(formQuestions.map((q) => q.id))
+  const validQuestionIds = new Set(
+    formQuestions.filter((q) => !SERVER_FILLED_TYPES.has(q.type)).map((q) => q.id)
+  )
 
   // 4. Validate required fields
   for (const q of formQuestions) {
-    if (q.required && !NON_INPUT_TYPES.has(q.type)) {
+    if (q.required && !NON_INPUT_TYPES.has(q.type) && !SERVER_FILLED_TYPES.has(q.type)) {
       if (isAnswerEmpty(parsedAnswers[q.id] as AnswerValue | undefined)) {
         throw new Error("Campo obrigatório não preenchido.")
       }
@@ -233,13 +249,35 @@ export async function submitResponseCore(params: {
     throw new Error("Muitas respostas enviadas. Aguarde um momento e tente novamente.")
   }
 
+  // 6b. Coupon screen: replay the form's logic to confirm the respondent
+  // actually reaches it, and derive the "one per person" identity.
+  const typedQuestions: Question[] = formQuestions.flatMap((q) =>
+    isQuestionType(q.type)
+      ? [{
+        id: q.id,
+        formId,
+        type: q.type,
+        title: q.title,
+        description: q.description ?? undefined,
+        required: q.required,
+        order: q.order,
+        properties: q.properties ?? {},
+        logicRules: q.logicRules ?? [],
+      }]
+      : []
+  )
+  const couponQuestion = findReachedCoupon(typedQuestions, sanitizedAnswers)
+  const couponIdentity = couponQuestion ? pickCouponIdentity(typedQuestions, sanitizedAnswers) : null
+  const couponIdentityHash =
+    couponQuestion && couponIdentity ? hashCouponIdentity(couponIdentity, couponQuestion.id) : null
+
   // 7-9. Atomically save answers and mark complete
   const answerList = Object.entries(sanitizedAnswers).map(([questionId, value]) => ({
     questionId,
     value,
   }))
 
-  const response = await db.transaction(async (tx) => {
+  const { row: response, reward: issuedReward } = await db.transaction(async (tx) => {
     let targetId: string
 
     if (responseId) {
@@ -281,6 +319,17 @@ export async function submitResponseCore(params: {
         })
     }
 
+    let txReward: RewardResult | undefined
+    if (couponQuestion) {
+      txReward = await issueCouponInTx(tx, {
+        formId,
+        questionId: couponQuestion.id,
+        properties: couponQuestion.properties,
+        responseId: targetId,
+        identityHash: couponIdentityHash,
+      })
+    }
+
     await tx
       .update(responses)
       .set({ completedAt: new Date(), lastActiveAt: new Date() })
@@ -301,10 +350,38 @@ export async function submitResponseCore(params: {
       .from(responses)
       .where(eq(responses.id, targetId))
 
-    return row
+    return { row, reward: txReward }
   }).catch(() => {
     throw new Error("Falha ao registrar resposta.")
   })
+
+  let reward = issuedReward
+
+  // The coupon code is part of the response from here on (notifications,
+  // webhooks, Sheets).
+  if (couponQuestion && reward?.status === "issued") {
+    sanitizedAnswers[couponQuestion.id] = reward.code
+
+    // 9b. Coupon by e-mail (fire-and-forget) to the first valid e-mail answered.
+    if (couponQuestion.properties.couponSendEmail) {
+      const leadEmail = formQuestions
+        .filter((q) => q.type === "email")
+        .map((q) => sanitizedAnswers[q.id])
+        .find((v): v is string => typeof v === "string" && EMAIL_REGEX.test(v.trim()))
+      if (leadEmail) {
+        reward = { ...reward, emailed: true }
+        sendCouponEmail({
+          toEmail: leadEmail.trim(),
+          formTitle: form.title,
+          screenTitle: couponQuestion.title,
+          code: reward.code,
+          discount: reward.discount,
+          expiresAt: reward.expiresAt,
+          instructions: couponQuestion.description ?? null,
+        }).catch((err) => console.error("[coupon email]", err))
+      }
+    }
+  }
 
   // 10. Send email notification (fire-and-forget, supports comma-separated recipients)
   if (settings.notifyOnResponse && settings.notificationEmail) {
@@ -424,4 +501,6 @@ export async function submitResponseCore(params: {
       }
     }
   }
+
+  return reward ? { reward } : {}
 }

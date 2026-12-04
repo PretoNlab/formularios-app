@@ -45,6 +45,11 @@ export { MatrixField } from "./matrix"
 export { RankingField } from "./ranking"
 export { OpinionScaleField } from "./opinion-scale"
 
+// ── Promo screens ─────────────────────────────
+export { CouponField } from "./coupon"
+export { PrizeWheelField } from "./prize-wheel"
+export { ScratchCardField } from "./scratch-card"
+
 // ─── QuestionType → Component map ────────────────────────────────────────────
 import type { QuestionType } from "@/lib/types/form"
 import type { ComponentType } from "react"
@@ -76,6 +81,9 @@ import { SignatureField } from "./signature"
 import { MatrixField } from "./matrix"
 import { RankingField } from "./ranking"
 import { OpinionScaleField } from "./opinion-scale"
+import { CouponField } from "./coupon"
+import { PrizeWheelField } from "./prize-wheel"
+import { ScratchCardField } from "./scratch-card"
 
 export const FIELD_COMPONENTS: Record<QuestionType, ComponentType<FieldProps>> = {
     short_text: ShortTextField,
@@ -104,4 +112,7 @@ export const FIELD_COMPONENTS: Record<QuestionType, ComponentType<FieldProps>> =
     matrix: MatrixField,
     ranking: RankingField,
     opinion_scale: OpinionScaleField,
+    coupon: CouponField,
+    prize_wheel: PrizeWheelField,
+    scratch_card: ScratchCardField,
 }
