@@ -12,7 +12,7 @@ import { upsertQuestions, UpsertQuestionInput } from "@/lib/db/queries/questions
 import { insertSyntheticResponses } from "@/lib/db/queries/responses"
 import { deductUserCredits } from "@/lib/db/queries/users"
 import { AI_CREDIT_COSTS, SYNTHETIC_SOURCE_LABEL } from "@/lib/credits"
-import { mapDbForm } from "@/lib/utils/map-db-form"
+import { applyFormDraft, mapDbForm } from "@/lib/utils/map-db-form"
 import {
   computeAggregateSsrScore,
   describeSsrScore,
@@ -602,6 +602,9 @@ const NON_SIMULATED_TYPES = new Set([
   "download",
   "file_upload",
   "signature",
+  "coupon",
+  "prize_wheel",
+  "scratch_card",
 ])
 
 export async function simulateSyntheticRespondentsAction(input: {
@@ -633,7 +636,9 @@ export async function simulateSyntheticRespondentsAction(input: {
       }
     }
 
-    const mappedForm = mapDbForm(dbForm)
+    const liveForm = mapDbForm(dbForm)
+    const mappedForm = applyFormDraft(liveForm, dbForm.draft)
+    const liveQuestionIds = new Set(liveForm.questions.map((q) => q.id))
     const answerableQuestions = [...mappedForm.questions]
       .sort((a, b) => a.order - b.order)
       .filter((q) => !NON_SIMULATED_TYPES.has(q.type))
@@ -673,6 +678,13 @@ export async function simulateSyntheticRespondentsAction(input: {
       return spec
     })
 
+    const rewardScreen = mappedForm.questions.find(
+      (q) => q.type === "coupon" || q.type === "prize_wheel" || q.type === "scratch_card"
+    )
+    const rewardContext = rewardScreen
+      ? `\n      Incentivo promocional prometido ao concluir o formulário (${rewardScreen.type}): "${rewardScreen.properties.couponDiscount || rewardScreen.title}"`
+      : ""
+
     const audienceContext = input.audienceDescription?.trim()
       ? `Público-alvo especificado pelo criador: "${input.audienceDescription.trim()}"`
       : "Público-alvo: infira um público brasileiro realista a partir do título e das perguntas do formulário."
@@ -683,7 +695,7 @@ export async function simulateSyntheticRespondentsAction(input: {
 
       FORMULÁRIO:
       Título: "${mappedForm.title}"
-      Descrição: "${mappedForm.description ?? ""}"
+      Descrição: "${mappedForm.description ?? ""}"${rewardContext}
       ${audienceContext}
 
       PERGUNTAS DO FORMULÁRIO (use exatamente o "id" como chave em "answers"):
@@ -772,7 +784,7 @@ export async function simulateSyntheticRespondentsAction(input: {
           archetype: persona.archetype,
           deviceType: persona.deviceType ?? "mobile",
           durationSeconds: persona.durationSeconds ?? 75,
-          answers: normalizedAnswers,
+          answers: normalizedAnswers.filter((a) => liveQuestionIds.has(a.questionId)),
         }))
       )
       if (!insertRes.success) {

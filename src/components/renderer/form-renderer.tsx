@@ -89,6 +89,20 @@ export interface FormRendererProps {
     pendingSync?: boolean
 }
 
+async function executeFormSubmit(
+    onSubmit: ((answers: Record<string, AnswerValue>) => Promise<SubmitOutcome | void>) | undefined,
+    latestAnswers: Record<string, AnswerValue>,
+): Promise<{ outcome: SubmitOutcome | void; failed: boolean }> {
+    if (!onSubmit) return { outcome: undefined, failed: false }
+    try {
+        const outcome = await onSubmit(latestAnswers)
+        return { outcome, failed: false }
+    } catch (err: unknown) {
+        console.error("[form submit]", err)
+        return { outcome: undefined, failed: true }
+    }
+}
+
 export function FormRenderer({
     form,
     onSubmit,
@@ -142,7 +156,7 @@ export function FormRenderer({
                 answers: { ...s.answers, [currentQ.id]: v },
             }))
         },
-        [currentQ]
+        [currentQ, setState]
     )
 
     // ── Validation ──
@@ -179,22 +193,14 @@ export function FormRenderer({
 
         if (nextIdx >= questions.length || isLastQuestion || isNextEnd) {
             setState((s) => ({ ...s, isSubmitting: true }))
-            let outcome: SubmitOutcome | void = undefined
-            let failed = false
-            try {
-                if (onSubmit) outcome = await onSubmit(latestAnswers)
-            } catch (err: unknown) {
-                failed = true
-                console.error("[form submit]", err)
-            } finally {
-                if (onSubmit) setCouponState(toCouponScreenState(outcome, failed))
-                setState((s) => ({
-                    ...s,
-                    isSubmitting: false,
-                    isComplete: true,
-                    ...(isNextEnd ? { currentQuestionIndex: nextIdx } : {}),
-                }))
-            }
+            const { outcome, failed } = await executeFormSubmit(onSubmit, latestAnswers)
+            if (onSubmit) setCouponState(toCouponScreenState(outcome, failed))
+            setState((s) => ({
+                ...s,
+                isSubmitting: false,
+                isComplete: true,
+                ...(isNextEnd ? { currentQuestionIndex: nextIdx } : {}),
+            }))
             return
         }
 
@@ -214,7 +220,7 @@ export function FormRenderer({
             setAnimating(false)
         }, 220)
     }, [currentQ, isLastQuestion, isValid, onProgress, onSubmit, questions,
-        state.isComplete, state.currentQuestionIndex])
+        state.isComplete, state.currentQuestionIndex, setState, setDirection, setAnimating, setCouponState])
 
     // ── Navigate back ──
     const goBack = useCallback(() => {
@@ -229,7 +235,7 @@ export function FormRenderer({
             setState((s) => ({ ...s, currentQuestionIndex: prevIdx }))
             setAnimating(false)
         }, 220)
-    }, [questions, state.currentQuestionIndex, state.answers])
+    }, [questions, state.currentQuestionIndex, state.answers, setState, setDirection, setAnimating])
 
     // ── Keyboard shortcut: Enter to advance ──
     useEffect(() => {

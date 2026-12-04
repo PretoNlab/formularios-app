@@ -76,5 +76,21 @@ describe("ssr-engine", () => {
       { questionId: "q3", value: 10 },
     ])
   })
+
+  it("ignores promo reward end screens and stops navigation when reaching one", () => {
+    const questions: Question[] = [
+      makeQuestion({ id: "q1", order: 0, type: "short_text" }),
+      makeQuestion({ id: "q2", order: 1, type: "prize_wheel" }),
+      makeQuestion({ id: "q3", order: 2, type: "short_text" }),
+    ]
+
+    const normalized = normalizeSyntheticAnswers(questions, {
+      q1: "Maria",
+      q2: "CUPOM-FAKE",
+      q3: "Não deveria chegar aqui",
+    })
+
+    expect(normalized).toEqual([{ questionId: "q1", value: "Maria" }])
+  })
 })
 

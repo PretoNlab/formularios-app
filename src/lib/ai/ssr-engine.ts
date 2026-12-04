@@ -165,6 +165,16 @@ const SKIPPED_SYNTHETIC_TYPES = new Set([
   "download",
   "file_upload",
   "signature",
+  "coupon",
+  "prize_wheel",
+  "scratch_card",
+])
+
+const TERMINAL_SCREEN_TYPES = new Set([
+  "thank_you",
+  "coupon",
+  "prize_wheel",
+  "scratch_card",
 ])
 
 function isPlainRecord(v: unknown): v is Record<string, unknown> {
@@ -302,6 +312,10 @@ export function normalizeSyntheticAnswers(
     visitedIndices.add(idx)
     const currentQ = sorted[idx]
     const hidden = computeHiddenQuestions(sorted, coercedByQuestion)
+
+    if (!hidden.has(currentQ.id) && TERMINAL_SCREEN_TYPES.has(currentQ.type) && idx > 0) {
+      break
+    }
 
     if (!hidden.has(currentQ.id) && !SKIPPED_SYNTHETIC_TYPES.has(currentQ.type)) {
       const val = coercedByQuestion[currentQ.id]
