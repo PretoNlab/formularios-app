@@ -1,0 +1,25 @@
+{
+  "name": "formularios-launch-video",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:vertical": "remotion render src/index.ts LaunchVertical out/lancamento-9x16.mp4",
+    "render:horizontal": "remotion render src/index.ts LaunchHorizontal out/lancamento-16x9.mp4",
+    "render": "npm run render:vertical && npm run render:horizontal",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.548",
+    "@remotion/google-fonts": "^4.0.548",
+    "@remotion/transitions": "^4.0.548",
+    "lucide-react": "^0.576.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "remotion": "^4.0.548"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "typescript": "^5.9.3"
+  }
+}

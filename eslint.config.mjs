@@ -10,5 +10,5 @@ export default defineConfig([
     "react-hooks/purity": "warn",
     "react-hooks/use-memo": "warn",
   } },
-  globalIgnores([".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts", "**/venv/**", "**/.venv/**"]),
+  globalIgnores([".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts", "video/**", "**/venv/**", "**/.venv/**"]),
 ])
