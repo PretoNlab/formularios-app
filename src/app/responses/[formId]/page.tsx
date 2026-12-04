@@ -12,6 +12,7 @@ import type {
 } from "@/lib/db/queries/responses"
 import { ResponsesSection } from "@/components/dashboard/responses-section"
 import type { QuestionType } from "@/lib/types/form"
+import { resultsQuestionTitle } from "@/lib/utils/question-title"
 
 const ALLOWED_PAGE_SIZES = [50, 100] as const
 const DEFAULT_PAGE_SIZE = 50
@@ -89,7 +90,8 @@ export default async function ResponsesPage({
   }
 
   // ── Ownership ─────────────────────────────────────────────────────────────
-  const { data: dbForm } = await getFormById(formId)
+  // Include archived (removed) questions so answers collected before removal still show
+  const { data: dbForm } = await getFormById(formId, { includeArchived: true })
   if (!dbForm) notFound()
   if (dbForm.createdById !== user.id) notFound()
 
@@ -102,7 +104,7 @@ export default async function ResponsesPage({
 
   const questions = dbForm.questions.map((q) => ({
     id: q.id,
-    title: q.title,
+    title: resultsQuestionTitle(q),
     description: q.description,
     type: q.type as QuestionType,
     order: q.order,

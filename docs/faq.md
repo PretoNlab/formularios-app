@@ -29,10 +29,13 @@ Não há limite no plano. No entanto, por boas práticas de conversão (CRO), re
 Sim. No painel, passe o mouse sobre o card do formulário e selecione a opção de duplicar no menu (⋯).
 
 **O auto-save é confiável?**  
-Sim. Toda alteração no editor é gravada automaticamente após 2 segundos de pausa. O indicador no topo mostra o status em tempo real ("Salvando...", "Salvo", "Não salvo"). Não é necessário salvar manualmente.
+Sim. Toda alteração no editor é gravada automaticamente após 2 segundos de pausa. O indicador no topo mostra o status em tempo real ("Salvando…", "Rascunho salvo", "Alterações não publicadas" ou "Erro ao salvar", com opção de tentar de novo). Não é necessário salvar manualmente, mas `Ctrl+S` / `⌘S` salva na hora.
 
 **Posso editar um formulário já publicado?**  
-Sim. As alterações são sincronizadas imediatamente com o link público. Se o formulário já tiver respostas coletadas, recomendamos cautela ao excluir perguntas para manter a consistência dos relatórios.
+Sim, com segurança. Suas edições ficam salvas como rascunho e o link público continua mostrando a versão atual até você clicar em **Atualizar**. Se mudar de ideia, **Descartar** volta para a versão que está no ar.
+
+**O que acontece com as respostas se eu excluir uma pergunta?**  
+Nada se perde. Se a pergunta já tiver respostas, ela sai do formulário, mas continua nos resultados e na exportação marcada como "(removida)".
 
 **Como altero a URL (slug) do meu formulário?**  
 No editor, acesse a aba **Config** e edite o campo **Slug**. A nova URL entra em vigor na hora. A URL anterior deixa de funcionar, portanto atualize os locais onde o link foi divulgado.

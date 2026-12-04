@@ -1,4 +1,5 @@
 import { eq, and, desc, asc, sql, inArray, isNull, isNotNull, type SQL } from "drizzle-orm"
+import { resultsQuestionTitle } from "../../utils/question-title"
 import { db } from "../client"
 import { forms, questions, responses, answers } from "../schema"
 import type { ResponseMetadata, AnswerValue } from "../schema"
@@ -418,7 +419,7 @@ export async function getFormAnalytics(
 
     // ── 4. Questions metadata ─────────────────────────────────────────────────
     const formQuestions = await db
-      .select({ id: questions.id, title: questions.title, type: questions.type, properties: questions.properties })
+      .select({ id: questions.id, title: questions.title, type: questions.type, properties: questions.properties, archivedAt: questions.archivedAt })
       .from(questions)
       .where(eq(questions.formId, formId))
       .orderBy(asc(questions.order))
@@ -438,7 +439,8 @@ export async function getFormAnalytics(
       answerCounts.map((a) => [a.questionId, a.respondentCount])
     )
 
-    const dropoffByQuestion = formQuestions.map((q) => ({
+    // Removed (archived) questions are no longer asked, so they'd distort the funnel
+    const dropoffByQuestion = formQuestions.filter((q) => !q.archivedAt).map((q) => ({
       questionId: q.id,
       dropoffRate: total > 0 ? 1 - (answerCountMap.get(q.id) ?? 0) / total : 0,
     }))
@@ -469,7 +471,7 @@ export async function getFormAnalytics(
         const skipRate = total > 0 ? 1 - totalAnswers / total : 0
         const base = {
           questionId: q.id,
-          questionTitle: q.title,
+          questionTitle: resultsQuestionTitle(q),
           questionType: q.type as QuestionType,
           totalAnswers,
           skipRate,

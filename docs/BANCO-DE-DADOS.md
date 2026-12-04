@@ -85,6 +85,7 @@ Unique: `(workspaceId, userId)`.
 | `viewCount` | integer | Visualizações |
 | `shareToken` | text unique | Token para analytics público |
 | `isAnalyticsPublic` | boolean | Habilita acesso público ao analytics |
+| `draft` | JSONB nullable | `FormDraft`: edições não publicadas de um form publicado/encerrado (auto-save). Aplicado e limpo em "Atualizar" |
 | `publishedAt` | timestamp | Quando foi publicado |
 
 ### questions
@@ -100,6 +101,9 @@ Unique: `(workspaceId, userId)`.
 | `order` | integer | Posição no formulário (começa em 0) |
 | `properties` | JSONB | Schema varia por tipo (opções, range, etc.) |
 | `logicRules` | JSONB array | Regras de lógica condicional |
+| `archivedAt` | timestamp nullable | Pergunta removida que tinha respostas. Fora do form/renderer/submit; mantida nos resultados. Ver `upsertQuestions` |
+
+> ⚠️ `answers.questionId` é `ON DELETE CASCADE`: deletar uma pergunta apaga suas respostas. Por isso perguntas com respostas são arquivadas, nunca deletadas.
 
 ### responses
 

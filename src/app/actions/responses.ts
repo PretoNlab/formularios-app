@@ -11,6 +11,7 @@ import { getFormAnalytics, buildResponsesFilter, type ResponseFilters } from "@/
 import { randomBytes } from "crypto"
 import type { AnswerValue } from "@/lib/db/schema"
 import type { AnalyticsPeriod, FormAnalytics, ApiResponse } from "@/lib/types/form"
+import { resultsQuestionTitle } from "@/lib/utils/question-title"
 
 // ─── Actions ─────────────────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ export async function exportResponsesAction(formId: string, ids?: string[]): Pro
   await requireFormOwner(formId)
 
   const formQuestions = await db
-    .select({ id: questions.id, title: questions.title, order: questions.order })
+    .select({ id: questions.id, title: questions.title, order: questions.order, archivedAt: questions.archivedAt })
     .from(questions)
     .where(eq(questions.formId, formId))
     .orderBy(asc(questions.order))
@@ -88,7 +89,7 @@ export async function exportResponsesAction(formId: string, ids?: string[]): Pro
     "Concluída em",
     "Status",
     "Tempo (s)",
-    ...formQuestions.map((q) => q.title || `Pergunta ${q.order + 1}`),
+    ...formQuestions.map((q) => resultsQuestionTitle({ ...q, title: q.title || `Pergunta ${q.order + 1}` })),
   ]
 
   const rows = allResponses.map((r) => {

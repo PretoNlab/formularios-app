@@ -112,9 +112,9 @@ export const useBuilderStore = create<BuilderState & BuilderActions>()(
       state.hasUnsavedChanges = true
     }),
 
+    // Status mirrors the server after publish/close — not an edit to save.
     updateFormStatus: (status) => set((state) => {
       state.form.status = status
-      state.hasUnsavedChanges = true
     }),
 
     addQuestion: (question, index) => set((state) => {

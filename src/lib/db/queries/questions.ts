@@ -1,6 +1,6 @@
-import { eq, and, asc, notInArray, inArray, sql } from "drizzle-orm"
+import { eq, and, asc, notInArray, inArray, isNull, sql } from "drizzle-orm"
 import { db } from "../client"
-import { questions } from "../schema"
+import { answers, questions } from "../schema"
 import type { ApiResponse } from "../../types/form"
 
 // ─── Inferred row types ───────────────────────────────────────────────────────
@@ -20,7 +20,25 @@ export type UpsertQuestionInput = typeof questions.$inferInsert
 // ─── Queries ─────────────────────────────────────────────────────────────────
 
 /**
- * Returns all questions for a form, ordered by `order` ascending.
+ * Splits questions removed in the builder into those that must be archived
+ * (they have answers — deleting would cascade-delete those answers) and those
+ * that can be deleted outright.
+ */
+export function partitionRemovedQuestions(
+  removedIds: readonly string[],
+  idsWithAnswers: ReadonlySet<string>,
+): { toArchive: string[]; toDelete: string[] } {
+  const toArchive: string[] = []
+  const toDelete: string[] = []
+  for (const id of removedIds) {
+    if (idsWithAnswers.has(id)) toArchive.push(id)
+    else toDelete.push(id)
+  }
+  return { toArchive, toDelete }
+}
+
+/**
+ * Returns the active (non-archived) questions for a form, ordered by `order`.
  */
 export async function getQuestionsByForm(
   formId: string
@@ -29,7 +47,7 @@ export async function getQuestionsByForm(
     const result = await db
       .select()
       .from(questions)
-      .where(eq(questions.formId, formId))
+      .where(and(eq(questions.formId, formId), isNull(questions.archivedAt)))
       .orderBy(asc(questions.order))
 
     return { success: true, data: result }
@@ -48,9 +66,11 @@ export async function getQuestionsByForm(
  * Batch upsert for the builder's save action.
  *
  * Within a single transaction:
- *  1. Deletes any questions belonging to the form whose IDs are NOT in the list
- *     (i.e. questions that were removed in the builder).
+ *  1. Questions of the form whose IDs are NOT in the list (removed in the
+ *     builder) are archived if they already have answers — preserving those
+ *     answers — and deleted otherwise.
  *  2. Inserts/updates every question in the list via ON CONFLICT DO UPDATE.
+ *     A previously archived question that comes back (e.g. undo) is restored.
  *
  * This keeps the DB in sync with the builder state in one round-trip.
  */
@@ -82,19 +102,37 @@ export async function upsertQuestions(
         }
       }
 
-      // Delete removed questions
-      if (incomingIds.length > 0) {
-        await tx
-          .delete(questions)
-          .where(
-            and(
-              eq(questions.formId, formId),
-              notInArray(questions.id, incomingIds)
-            )
+      // Handle removed questions: archive the ones with answers, delete the rest
+      const removed = await tx
+        .select({ id: questions.id })
+        .from(questions)
+        .where(
+          and(
+            eq(questions.formId, formId),
+            isNull(questions.archivedAt),
+            incomingIds.length > 0 ? notInArray(questions.id, incomingIds) : undefined,
           )
-      } else {
-        // All questions were removed
-        await tx.delete(questions).where(eq(questions.formId, formId))
+        )
+      const removedIds = removed.map((r) => r.id)
+
+      if (removedIds.length > 0) {
+        const answered = await tx
+          .selectDistinct({ questionId: answers.questionId })
+          .from(answers)
+          .where(inArray(answers.questionId, removedIds))
+        const { toArchive, toDelete } = partitionRemovedQuestions(
+          removedIds,
+          new Set(answered.map((a) => a.questionId)),
+        )
+        if (toArchive.length > 0) {
+          await tx
+            .update(questions)
+            .set({ archivedAt: new Date(), updatedAt: new Date() })
+            .where(inArray(questions.id, toArchive))
+        }
+        if (toDelete.length > 0) {
+          await tx.delete(questions).where(inArray(questions.id, toDelete))
+        }
       }
 
       if (questionList.length === 0) return []
@@ -112,6 +150,7 @@ export async function upsertQuestions(
             order: sql`excluded.order`,
             properties: sql`excluded.properties`,
             logicRules: sql`excluded.logic_rules`,
+            archivedAt: null,
             updatedAt: new Date(),
           },
         })

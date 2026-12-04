@@ -6,6 +6,7 @@ import { AnalyticsView } from "@/components/dashboard/analytics/analytics-view"
 import { getFormAnalytics } from "@/lib/db/queries/responses"
 import type { QuestionSummary } from "@/components/dashboard/analytics/types"
 import type { QuestionType } from "@/lib/types/form"
+import { resultsQuestionTitle } from "@/lib/utils/question-title"
 
 export default async function PublicReportPage({
   params,
@@ -28,9 +29,9 @@ export default async function PublicReportPage({
   }
 
   const analyticsResult = await getFormAnalytics(dbForm.id, "30d")
-  const questions = dbForm.questions.map((q) => ({
+  const questions = [...dbForm.questions].sort((a, b) => a.order - b.order).map((q) => ({
     id: q.id,
-    title: q.title,
+    title: resultsQuestionTitle(q),
     type: q.type as QuestionType,
     order: q.order,
   }))

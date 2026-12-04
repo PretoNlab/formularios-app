@@ -1,9 +1,9 @@
 import { cache } from "react"
 import { randomUUID } from "crypto"
-import { eq, desc, sql, getTableColumns } from "drizzle-orm"
+import { eq, desc, isNull, sql, getTableColumns } from "drizzle-orm"
 import { db } from "../client"
 import { forms, questions } from "../schema"
-import type { FormThemeConfig, FormSettings } from "../schema"
+import type { FormThemeConfig, FormSettings, FormDraft } from "../schema"
 import type { ApiResponse } from "../../types/form"
 import { generateSlug } from "../../utils/slug"
 import { DEFAULT_SETTINGS, DEFAULT_THEME } from "../../utils/map-db-form"
@@ -46,7 +46,7 @@ export async function getFormsByWorkspace(
         ...getTableColumns(forms),
         questionCount: sql<number>`(
           select count(*) from ${questions}
-          where ${questions.formId} = ${forms.id}
+          where ${questions.formId} = ${forms.id} and ${questions.archivedAt} is null
         )::int`,
       })
       .from(forms)
@@ -75,7 +75,7 @@ export const getFormBySlug = cache(
       const form = await db.query.forms.findFirst({
         where: eq(forms.slug, slug),
         with: {
-          questions: { orderBy: (q, { asc }) => [asc(q.order)] },
+          questions: { where: isNull(questions.archivedAt), orderBy: (q, { asc }) => [asc(q.order)] },
         },
       })
 
@@ -93,17 +93,22 @@ export const getFormBySlug = cache(
 )
 
 /**
- * Fetches a form by ID for the builder.
- * Includes all questions ordered by `order` asc.
+ * Fetches a form by ID with its questions ordered by `order` asc.
+ * Archived questions are excluded unless `includeArchived` — results views
+ * need them to show answers collected before the question was removed.
  */
 export async function getFormById(
-  formId: string
+  formId: string,
+  options: { includeArchived?: boolean } = {}
 ): Promise<ApiResponse<FormWithQuestions | null>> {
   try {
     const form = await db.query.forms.findFirst({
       where: eq(forms.id, formId),
       with: {
-        questions: { orderBy: (q, { asc }) => [asc(q.order)] },
+        questions: {
+          where: options.includeArchived ? undefined : isNull(questions.archivedAt),
+          orderBy: (q, { asc }) => [asc(q.order)],
+        },
       },
     })
 
@@ -245,7 +250,7 @@ export async function duplicateForm(
   try {
     const original = await db.query.forms.findFirst({
       where: eq(forms.id, formId),
-      with: { questions: { orderBy: (q, { asc }) => [asc(q.order)] } },
+      with: { questions: { where: isNull(questions.archivedAt), orderBy: (q, { asc }) => [asc(q.order)] } },
     })
     if (!original) return { success: false, error: { code: "NOT_FOUND", message: "Form not found" } }
 
@@ -309,6 +314,35 @@ export async function duplicateForm(
     return { success: true, data: newForm }
   } catch (error) {
     return { success: false, error: { code: "DB_ERROR", message: error instanceof Error ? error.message : "Database error" } }
+  }
+}
+
+/**
+ * Stores unpublished builder edits for a live form. The public form keeps
+ * reading the regular columns/questions until the draft is applied.
+ */
+export async function saveFormDraft(formId: string, draft: FormDraft): Promise<ApiResponse<void>> {
+  try {
+    await db.update(forms).set({ draft }).where(eq(forms.id, formId))
+    return { success: true }
+  } catch (error) {
+    return {
+      success: false,
+      error: { code: "DB_ERROR", message: error instanceof Error ? error.message : "Database error" },
+    }
+  }
+}
+
+/** Drops unpublished builder edits (after applying or discarding them). */
+export async function clearFormDraft(formId: string): Promise<ApiResponse<void>> {
+  try {
+    await db.update(forms).set({ draft: null }).where(eq(forms.id, formId))
+    return { success: true }
+  } catch (error) {
+    return {
+      success: false,
+      error: { code: "DB_ERROR", message: error instanceof Error ? error.message : "Database error" },
+    }
   }
 }
 

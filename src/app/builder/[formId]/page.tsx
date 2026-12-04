@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server"
 import { ensureUserExists } from "@/lib/db/queries/users"
 import { getFormById } from "@/lib/db/queries/forms"
 import { BuilderClient } from "@/components/builder/builder-client"
-import { mapDbForm } from "@/lib/utils/map-db-form"
+import { applyFormDraft, mapDbForm } from "@/lib/utils/map-db-form"
 import type { WorkspaceBrandKit } from "@/lib/db/schema"
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -45,7 +45,9 @@ export default async function BuilderPage({
   if (!formSuccess || !dbForm) notFound()
   if (dbForm.createdById !== user.id) notFound()
 
-  const form = mapDbForm(dbForm)
+  // A live form may have unpublished edits saved by auto-save; reopen on them.
+  const hasDraft = dbForm.status !== "draft" && dbForm.draft !== null
+  const form = hasDraft ? applyFormDraft(mapDbForm(dbForm), dbForm.draft) : mapDbForm(dbForm)
   const brandKit = (user.defaultWorkspace.brandKit as WorkspaceBrandKit | null) ?? null
-  return <BuilderClient initialForm={form} workspaceBrandKit={brandKit} />
+  return <BuilderClient initialForm={form} initialHasDraft={hasDraft} workspaceBrandKit={brandKit} />
 }

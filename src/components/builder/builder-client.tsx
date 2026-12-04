@@ -4,7 +4,7 @@ import { useEffect, useTransition, useState, useMemo, useSyncExternalStore } fro
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
-  PenTool, Settings2, Eye, Plus,
+  Settings2, Eye, Plus,
   Loader2, Share2,
   CheckCircle2, BarChart3,
   Zap,
@@ -33,13 +33,24 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Badge } from "@/components/ui/badge"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { FormShareDialog } from "@/components/dashboard/form-share-dialog"
 import { SyntheticPanelModal } from "@/components/dashboard/synthetic-panel-modal"
 
 import { useBuilderStore } from "@/stores/builder-store"
 import { useShallow } from "zustand/react/shallow"
-import { saveAndPublishFormAction } from "@/app/actions/forms"
+import { saveAndPublishFormAction, discardFormDraftAction } from "@/app/actions/forms"
+import { toBuilderPayload } from "@/lib/builder-payload"
+import { useAutoSave } from "@/lib/hooks/use-auto-save"
 import type { Form, QuestionType } from "@/lib/types/form"
 import type { WorkspaceBrandKit } from "@/lib/db/schema"
 import { cn } from "@/lib/utils"
@@ -49,6 +60,7 @@ import { FieldPalette } from "@/components/builder/field-palette"
 import { AddQuestionMenu } from "@/components/builder/add-question-menu"
 import { InsertSlot } from "@/components/builder/insert-slot"
 import { PreviewDrawer } from "@/components/builder/preview-drawer"
+import { SaveIndicator } from "@/components/builder/save-indicator"
 import { BuilderTour } from "@/components/builder/builder-tour"
 import { QuestionCard } from "@/components/builder/question-card"
 import { ThemePickerPanel } from "@/components/builder/panels/theme-picker"
@@ -69,9 +81,12 @@ function subscribeNoop(): () => void {
 
 export function BuilderClient({
   initialForm,
+  initialHasDraft = false,
   workspaceBrandKit,
 }: {
   initialForm: Form
+  /** The live form has unpublished edits (auto-saved draft) loaded into the builder. */
+  initialHasDraft?: boolean
   workspaceBrandKit?: WorkspaceBrandKit | null
 }) {
   const { storeForm, setForm } = useBuilderStore(
@@ -84,6 +99,8 @@ export function BuilderClient({
   }, [initialForm.id])
 
   const form = storeForm?.id === initialForm.id ? storeForm : initialForm
+  const autoSave = useAutoSave({ initialHasDraft })
+  const [showDiscardDialog, setShowDiscardDialog] = useState(false)
 
   const markSaved = useBuilderStore((s) => s.markSaved)
 
@@ -142,7 +159,7 @@ export function BuilderClient({
   // Prevent accidental exits with unsaved changes
   useEffect(() => {
     function onBeforeUnload(e: BeforeUnloadEvent) {
-      if (hasUnsavedChanges) {
+      if (hasUnsavedChanges || autoSave.status === "saving") {
         e.preventDefault()
         e.returnValue = ""
         return ""
@@ -150,7 +167,7 @@ export function BuilderClient({
     }
     window.addEventListener("beforeunload", onBeforeUnload)
     return () => window.removeEventListener("beforeunload", onBeforeUnload)
-  }, [hasUnsavedChanges])
+  }, [hasUnsavedChanges, autoSave.status])
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -166,7 +183,7 @@ export function BuilderClient({
       if (mod && (e.key === "y" || (e.key === "z" && e.shiftKey))) { e.preventDefault(); redo(); return }
       if (mod && e.key === "s") {
         e.preventDefault()
-        if (hasUnsavedChanges) handleSave(form.status === "draft")
+        void autoSave.saveNow()
         return
       }
 
@@ -194,7 +211,7 @@ export function BuilderClient({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [selectedQuestionId, form.questions, form.status, hasUnsavedChanges, undo, redo, duplicateQuestion, handleDeleteQuestion, selectQuestion, handleSave])
+  }, [selectedQuestionId, form.questions, undo, redo, duplicateQuestion, handleDeleteQuestion, selectQuestion, autoSave])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -222,58 +239,59 @@ export function BuilderClient({
     const title = form.questions.find((q) => q.id === questionId)?.title
     deleteQuestion(questionId)
     toast("Pergunta excluída", {
-      description: title || undefined,
+      description:
+        form.status !== "draft" && form.responseCount > 0
+          ? "As respostas já coletadas continuam nos resultados."
+          : title || undefined,
       action: { label: "Desfazer", onClick: () => undo() },
     })
   }
 
-  async function handleSave(publish: boolean = false) {
+  /**
+   * "Publicar" (draft form) or "Atualizar" (live form): applies the current
+   * builder state to the public form and clears any pending draft.
+   */
+  function handleApply() {
+    const publishing = form.status === "draft"
     startPersistTransition(async () => {
       try {
-        const input = {
-          title: form.title,
-          description: form.description ?? null,
-          slug: form.slug,
-          theme: form.theme,
-          settings: {
-            ...form.settings,
-            autoResponderEnabled: form.settings.autoResponderEnabled ?? false,
-            autoResponderEmailFieldId: form.settings.autoResponderEmailFieldId ?? null,
-            autoResponderSubject: form.settings.autoResponderSubject ?? null,
-            autoResponderBody: form.settings.autoResponderBody ?? null,
-          },
-        }
-        const questionsInput = form.questions.map((q) => ({
-          id: q.id,
-          formId: form.id,
-          type: q.type,
-          title: q.title,
-          description: q.description ?? null,
-          required: q.required,
-          order: q.order,
-          properties: q.properties,
-          logicRules: q.logicRules,
-        }))
-
-        const result = await saveAndPublishFormAction(form.id, input, questionsInput, publish)
-
-        if (result.success) {
-          markSaved()
-          setPreviewKey(Date.now())
-          if (publish) {
-            if (form.status === "draft") updateFormStatus("published")
-            setShowShareDialog(true)
-          } else {
-            toast.success(form.status === "published" ? "Formulário atualizado" : "Alterações salvas")
-          }
+        await autoSave.runExclusive(async () => {
+          const snapshot = useBuilderStore.getState().form
+          const result = await saveAndPublishFormAction(snapshot.id, toBuilderPayload(snapshot), publishing)
+          if (!result.success) throw new Error(result.error?.message || "Erro ao salvar")
+          if (useBuilderStore.getState().form === snapshot) markSaved()
+        })
+        autoSave.setHasDraft(false)
+        setPreviewKey(Date.now())
+        if (publishing) {
+          updateFormStatus("published")
+          setShowShareDialog(true)
         } else {
-          throw new Error(result.error?.message || "Erro ao salvar")
+          toast.success("Formulário atualizado", { description: "As alterações já estão no ar." })
         }
       } catch (err: unknown) {
-        console.error("Failed to save:", err)
-        toast.error("Não foi possível salvar", {
+        console.error("Failed to apply:", err)
+        toast.error(publishing ? "Não foi possível publicar" : "Não foi possível atualizar", {
           description: err instanceof Error ? err.message : "Tente novamente em instantes.",
-          action: { label: "Tentar de novo", onClick: () => handleSave(publish) },
+          action: { label: "Tentar de novo", onClick: handleApply },
+        })
+      }
+    })
+  }
+
+  function handleDiscardDraft() {
+    startPersistTransition(async () => {
+      try {
+        await autoSave.runExclusive(async () => {
+          const result = await discardFormDraftAction(form.id)
+          if (!result.success) throw new Error(result.error?.message || "Erro ao descartar")
+        })
+        markSaved()
+        // Reload to get the live version back into the builder (and a clean undo history)
+        window.location.reload()
+      } catch (err: unknown) {
+        toast.error("Não foi possível descartar", {
+          description: err instanceof Error ? err.message : "Tente novamente em instantes.",
         })
       }
     })
@@ -300,7 +318,7 @@ export function BuilderClient({
     <div className="flex h-full w-full">
 
       {/* ── LEFT SIDEBAR ─────────────────────────────────────────────── */}
-      <aside className="w-80 flex-shrink-0 border-r bg-card flex flex-col overflow-hidden">
+      <aside className="w-72 xl:w-80 flex-shrink-0 border-r bg-card flex flex-col overflow-hidden">
         <div className="p-3 border-b">
           <Tabs value={sidebarTab} onValueChange={(v) => {
             const tab = v as typeof sidebarTab
@@ -380,7 +398,7 @@ export function BuilderClient({
           <Button
             variant="ghost"
             size="sm"
-            className={`rounded-full px-4 h-8 text-xs font-medium transition-all ${builderMode === "editor" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
+            className={`rounded-full px-3 2xl:px-4 h-8 text-xs font-medium transition-all ${builderMode === "editor" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
             onClick={() => setBuilderMode("editor")}
           >
             Editor
@@ -388,7 +406,7 @@ export function BuilderClient({
           <Button
             variant="ghost"
             size="sm"
-            className={`relative rounded-full px-4 h-8 text-xs font-medium transition-all ${builderMode === "logic" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
+            className={`relative rounded-full px-3 2xl:px-4 h-8 text-xs font-medium transition-all ${builderMode === "logic" ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
             onClick={() => setBuilderMode("logic")}
           >
             Lógica
@@ -403,13 +421,16 @@ export function BuilderClient({
             variant="ghost"
             size="sm"
             className={cn(
-              "rounded-full px-4 h-8 text-xs font-medium transition-all",
+              "rounded-full px-3 2xl:px-4 h-8 text-xs font-medium transition-all",
               previewOpen ? "bg-accent text-accent-foreground" : "text-muted-foreground",
             )}
             onClick={() => setPreviewOpen((v) => !v)}
             aria-pressed={previewOpen}
+            aria-label="Pré-visualizar"
+            title="Pré-visualizar"
           >
-            <Eye className="mr-1.5 h-4 w-4" /> Pré-visualizar
+            <Eye className="h-4 w-4 2xl:mr-1.5" aria-hidden="true" />
+            <span className="hidden 2xl:inline">Pré-visualizar</span>
           </Button>
           <Separator orientation="vertical" className="h-4" />
           <Link
@@ -432,59 +453,68 @@ export function BuilderClient({
           <button
             type="button"
             onClick={() => {
-              if (hasUnsavedChanges) handleSave(false)
+              // Simulation reads the saved form; flush pending edits first
+              void autoSave.saveNow()
               setShowSyntheticModal(true)
             }}
             className="flex h-8 items-center gap-1.5 px-2.5 rounded-full text-xs font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-500/10 transition-colors"
             title="Simular Consumidores Sintéticos (Método SSR)"
+            aria-label="Simular Consumidores Sintéticos"
           >
             <FlaskConical className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Simular SSR</span>
+            <span className="hidden 2xl:inline">Simular SSR</span>
           </button>
           <Separator orientation="vertical" className="h-4" />
-          {/* Save / Publish / Update Actions */}
-          <div className="flex items-center gap-2 pl-2">
-            {hasUnsavedChanges ? (
+          {/* Save status + Publish / Update / Discard */}
+          <div className="flex items-center gap-1 2xl:gap-2 pl-1">
+            <SaveIndicator
+              status={autoSave.status}
+              errorMessage={autoSave.errorMessage}
+              formStatus={form.status}
+              hasDraft={autoSave.hasDraft}
+              onRetry={() => void autoSave.saveNow()}
+            />
+            {form.status === "draft" ? (
+              <Button
+                size="sm"
+                className="rounded-full px-4 h-8 text-xs font-semibold shadow-sm"
+                onClick={handleApply}
+                disabled={isPersisting}
+              >
+                {isPersisting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1.5 h-3.5 w-3.5" />}
+                Publicar
+              </Button>
+            ) : autoSave.hasDraft || hasUnsavedChanges ? (
               <>
-                <Separator orientation="vertical" className="h-4 mx-1" />
                 <Button
+                  variant="ghost"
                   size="sm"
-                  className="rounded-full px-4 h-8 text-xs font-semibold shadow-sm animate-in fade-in zoom-in duration-200"
-                  onClick={() => handleSave(form.status === "draft")}
+                  className="rounded-full px-3 h-8 text-xs font-medium text-muted-foreground"
+                  onClick={() => setShowDiscardDialog(true)}
                   disabled={isPersisting}
                 >
-                  {isPersisting ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="mr-1.5 h-3.5 w-3.5" />
-                  )}
-                  {form.status === "draft" ? "Publicar" : "Atualizar"}
+                  Descartar
+                </Button>
+                <Button
+                  size="sm"
+                  className="rounded-full px-4 h-8 text-xs font-semibold shadow-sm"
+                  onClick={handleApply}
+                  disabled={isPersisting}
+                >
+                  {isPersisting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1.5 h-3.5 w-3.5" />}
+                  Atualizar
                 </Button>
               </>
             ) : (
-              <div className="flex items-center gap-2">
-                <Separator orientation="vertical" className="h-4 mx-1" />
-                {form.status === "draft" ? (
-                  <Badge variant="outline" className="rounded-full px-3 h-8 text-xs font-medium border-dashed text-muted-foreground bg-muted/30">
-                    <PenTool className="mr-1.5 h-3 w-3" />Rascunho
-                  </Badge>
-                ) : (
-                  <>
-                    <Badge variant="secondary" className="rounded-full px-3 h-8 text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                      <CheckCircle2 className="mr-1.5 h-3 w-3" />Publicado
-                    </Badge>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="rounded-full px-3 h-8 text-xs font-medium border-primary/20 hover:bg-primary/5"
-                      onClick={() => setShowShareDialog(true)}
-                    >
-                      <Share2 className="mr-1.5 h-3 w-3" />
-                      Compartilhar
-                    </Button>
-                  </>
-                )}
-              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full px-3 h-8 text-xs font-medium border-primary/20 hover:bg-primary/5"
+                onClick={() => setShowShareDialog(true)}
+              >
+                <Share2 className="mr-1.5 h-3 w-3" />
+                Compartilhar
+              </Button>
             )}
           </div>
         </div>
@@ -502,7 +532,7 @@ export function BuilderClient({
                     {
                       label: "Publicar formulário",
                       icon: Upload,
-                      onClick: () => handleSave(true),
+                      onClick: handleApply,
                     },
                     {
                       label: "Personalizar tema",
@@ -618,7 +648,7 @@ export function BuilderClient({
       </main>
 
       {/* ── RIGHT SIDEBAR ────────────────────────────────────────────── */}
-      <aside className="w-80 flex-shrink-0 border-l bg-card flex flex-col overflow-hidden">
+      <aside className="w-72 xl:w-80 flex-shrink-0 border-l bg-card flex flex-col overflow-hidden">
         <div className="flex h-14 items-center border-b px-4">
           {builderMode === "logic" ? (
             <><Zap className="mr-2 h-4 w-4 text-muted-foreground" /><h3 className="font-semibold text-sm">Lógica</h3></>
@@ -660,6 +690,23 @@ export function BuilderClient({
 
       {/* ── BUILDER TOUR ─────────────────────────────────────────────── */}
       <BuilderTour />
+
+      {/* ── DISCARD DRAFT ───────────────────────────────────────────── */}
+      <AlertDialog open={showDiscardDialog} onOpenChange={setShowDiscardDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Descartar alterações não publicadas?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O editor volta para a versão que está no ar agora. As edições feitas desde a última
+              atualização serão perdidas. As respostas recebidas não são afetadas.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Continuar editando</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDiscardDraft}>Descartar alterações</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* ── SHARE DIALOG ────────────────────────────────────────────── */}
       <FormShareDialog

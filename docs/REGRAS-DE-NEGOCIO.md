@@ -10,7 +10,10 @@ Comportamentos do domínio que não são derivados do schema nem óbvios pelo c�
 
 - Cada form tem `slug` único, gerado automaticamente em `src/lib/utils/slug.ts`, editável pelo usuário (com checagem em `/api/forms/check-slug`).
 - Status: `draft` → `published` → `closed`. **Só `published` aceita respostas** — o renderer público bloqueia os outros.
-- Auto-save no builder com debounce de **2 segundos** (Server Actions `updateFormAction` + `upsertQuestionsAction`).
+- Auto-save no builder com debounce de **2 segundos** (`useAutoSave` → `saveFormDraftAction`).
+  - Form `draft`: salva direto nas colunas/perguntas.
+  - Form `published`/`closed`: salva em `forms.draft` (JSONB); o form público não muda até **Atualizar** (`saveAndPublishFormAction`, que aplica e limpa o draft). **Descartar** = `discardFormDraftAction`.
+- Pergunta removida que **já tem respostas** é **arquivada** (`questions.archived_at`), nunca deletada — deletar cascatearia em `answers`. Arquivadas não aparecem no builder, renderer, submit nem duplicação; aparecem nos resultados/CSV/relatório como "(removida)" e ficam fora do funil de abandono. Pergunta removida sem respostas é deletada.
 - Limite de formulários por plano (campo `formQuota` em `users`).
 
 ---

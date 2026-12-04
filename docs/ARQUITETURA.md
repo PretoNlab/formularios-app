@@ -51,12 +51,14 @@ Usuário acessa /login
   → Server Component carrega form + questions do banco
     → BuilderClient (Client Component, recebe dados via props)
       → builder-store.ts (Zustand) gerencia estado local
-        → Auto-save com debounce 2s → Server Actions
-          → updateFormAction / updateQuestionAction
+        → Auto-save com debounce 2s → saveFormDraftAction
+          → form draft: grava direto | form publicado: grava em forms.draft
+        → Publicar/Atualizar → saveAndPublishFormAction (aplica e limpa draft)
 ```
 
-- Store: `src/stores/builder-store.ts`
-- Server Actions: `src/app/actions/forms.ts`, `src/app/actions/questions.ts` (implied)
+- Store: `src/stores/builder-store.ts` (inclui histórico de desfazer/refazer)
+- Server Actions: `src/app/actions/forms.ts`
+- Payload validado com Zod: `src/lib/builder-payload.ts`
 - Auto-save hook: `src/lib/hooks/use-auto-save.ts`
 
 ### Preenchimento de formulário (público)

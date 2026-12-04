@@ -77,13 +77,20 @@ O editor tem três áreas:
 | **Painel direito** | Propriedades da pergunta selecionada (aparece ao clicar em uma pergunta) |
 
 **Barra superior** (flutuante sobre o canvas):
-- **Editor** / **Lógica** / **Preview** — alternação de modo
+- **Editor** / **Lógica** — alternância de modo; **Pré-visualizar** abre o preview (celular/desktop) numa gaveta lateral
 - Indicador de status de salvamento (auto-save a cada 2 segundos)
-- Botão **Publicar** (formulários em rascunho) ou **Compartilhar** (formulários publicados)
+- Botão **Publicar** (rascunho), **Atualizar** + **Descartar** (publicado com alterações pendentes) ou **Compartilhar** (publicado e em dia)
 
 ### Auto-save
 
-Toda alteração é salva automaticamente com 2 segundos de debounce. O status aparece na barra superior: "Salvando...", "Salvo" ou "Não salvo".
+Toda alteração é salva automaticamente após 2 segundos de pausa. O status aparece na barra superior: "Salvando…", "Rascunho salvo", "Alterações não publicadas" ou "Erro ao salvar" (clique para tentar de novo).
+
+- **Formulário em rascunho:** as alterações são salvas direto.
+- **Formulário publicado ou encerrado:** as alterações ficam salvas como rascunho e o link público só muda quando você clica em **Atualizar**. **Descartar** volta para a versão no ar.
+
+### Excluir perguntas
+
+Excluir mostra um aviso com **Desfazer** (ou use `Ctrl+Z` / `⌘Z`). Se a pergunta já tiver respostas, elas não são apagadas: a pergunta sai do formulário, mas continua nos resultados e na exportação marcada como "(removida)".
 
 ### Reordenar perguntas
 

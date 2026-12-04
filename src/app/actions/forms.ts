@@ -9,12 +9,14 @@ import {
   duplicateForm,
   publishForm,
   updateForm,
-  type UpdateFormInput,
+  saveFormDraft,
+  clearFormDraft,
 } from "@/lib/db/queries/forms"
 import { db } from "@/lib/db/client"
 import { forms, users } from "@/lib/db/schema"
 import { eq, and, sql as drizzleSql } from "drizzle-orm"
 import { upsertQuestions, type UpsertQuestionInput } from "@/lib/db/queries/questions"
+import { builderPayloadSchema, type BuilderPayload } from "@/lib/builder-payload"
 import { FORM_TEMPLATES } from "@/config/templates"
 import { type ApiResponse } from "@/lib/types/form"
 import { requireUser, requireFormOwner } from "@/lib/auth"
@@ -56,14 +58,46 @@ export async function deleteFormAction(formId: string) {
  */
 export async function publishFormAction(formId: string) {
   const { user } = await requireFormOwner(formId)
+  await assertCanPublish(user.id)
 
+  const result = await publishForm(formId)
+  if (!result.success) throw new Error("Falha ao publicar formulário.")
+  revalidatePath("/dashboard")
+}
+
+function parsePayload(payload: unknown): BuilderPayload {
+  const parsed = builderPayloadSchema.safeParse(payload)
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message ?? "Dados do formulário inválidos.")
+  }
+  return parsed.data
+}
+
+/** Writes the builder state to the live form (columns + questions). */
+async function applyPayloadLive(formId: string, payload: BuilderPayload) {
+  const [formResult, questionsResult] = await Promise.all([
+    updateForm(formId, {
+      title: payload.title,
+      description: payload.description,
+      slug: payload.slug,
+      theme: payload.theme,
+      settings: payload.settings,
+    }),
+    // Always sync questions, even when empty: removing every question is a real edit.
+    upsertQuestions(formId, payload.questions.map((q) => ({ ...q, formId }))),
+  ])
+  if (!formResult.success) throw new Error(formResult.error?.message ?? "Falha ao salvar o formulário.")
+  if (!questionsResult.success) throw new Error(questionsResult.error?.message ?? "Falha ao salvar as perguntas.")
+}
+
+async function assertCanPublish(userId: string) {
   const [owner, publishedResult] = await Promise.all([
     db.query.users.findFirst({
-      where: eq(users.id, user.id),
+      where: eq(users.id, userId),
       columns: { formQuota: true, planExpiresAt: true },
     }),
     db.select({ total: drizzleSql<number>`count(*)::int` }).from(forms).where(
-      and(eq(forms.createdById, user.id), eq(forms.status, "published"))
+      and(eq(forms.createdById, userId), eq(forms.status, "published"))
     ),
   ])
 
@@ -73,72 +107,74 @@ export async function publishFormAction(formId: string) {
 
   const publishedCount = publishedResult[0]?.total ?? 0
   const quota = owner?.formQuota ?? 3
-
   if (publishedCount >= quota) {
     throw new Error(`Limite de ${quota} formulário${quota !== 1 ? "s" : ""} publicado${quota !== 1 ? "s" : ""} atingido. Faça uma recarga para publicar mais.`)
   }
+}
 
-  const result = await publishForm(formId)
-  if (!result.success) throw new Error("Falha ao publicar formulário.")
+function revalidateFormPaths(formId: string, slugs: string[]) {
   revalidatePath("/dashboard")
+  revalidatePath(`/builder/${formId}`)
+  for (const slug of new Set(slugs)) revalidatePath(`/f/${slug}`)
+}
+
+export type SaveDraftResult = ApiResponse<{ mode: "live" | "draft" }>
+
+/**
+ * Auto-save target. A form still in draft status isn't public, so changes go
+ * straight to it. A published/closed form keeps serving its current version;
+ * edits are stored in `forms.draft` until "Atualizar" applies them.
+ */
+export async function saveFormDraftAction(formId: string, payload: unknown): Promise<SaveDraftResult> {
+  try {
+    const { form } = await requireFormOwner(formId)
+    const data = parsePayload(payload)
+
+    if (form.status === "draft") {
+      await applyPayloadLive(formId, data)
+      // Draft forms aren't public, and revalidating the builder route would
+      // re-render it on every auto-save — the dashboard list is all that changes.
+      revalidatePath("/dashboard")
+      return { success: true, data: { mode: "live" } }
+    }
+
+    const result = await saveFormDraft(formId, { ...data, savedAt: new Date().toISOString() })
+    if (!result.success) throw new Error(result.error?.message ?? "Falha ao salvar rascunho.")
+    return { success: true, data: { mode: "draft" } }
+  } catch (error) {
+    return {
+      success: false,
+      error: { code: "SAVE_ERROR", message: error instanceof Error ? error.message : "Erro ao salvar formulário" },
+    }
+  }
 }
 
 /**
- * Combined action to save all form data and optionally publish it.
- * This is now the primary way to persist changes from the builder.
+ * Applies the builder state to the live form ("Publicar" / "Atualizar") and
+ * clears any pending draft. Publishing a draft-status form checks the quota.
+ * Questions removed in the builder that already have answers are archived,
+ * not deleted, so collected responses are never lost.
  */
 export async function saveAndPublishFormAction(
   formId: string,
-  input: UpdateFormInput,
-  questions: UpsertQuestionInput[],
+  payload: unknown,
   shouldPublish: boolean = false
 ): Promise<ApiResponse<void>> {
   try {
     const { form, user } = await requireFormOwner(formId)
+    const data = parsePayload(payload)
 
-    // 1. If publishing, check quota first
-    if (shouldPublish && form.status === "draft") {
-      const [owner, publishedResult] = await Promise.all([
-        db.query.users.findFirst({
-          where: eq(users.id, user.id),
-          columns: { formQuota: true, planExpiresAt: true },
-        }),
-        db.select({ total: drizzleSql<number>`count(*)::int` }).from(forms).where(
-          and(eq(forms.createdById, user.id), eq(forms.status, "published"))
-        ),
-      ])
+    const publishing = shouldPublish && form.status === "draft"
+    if (publishing) await assertCanPublish(user.id)
 
-      if (owner?.planExpiresAt && owner.planExpiresAt <= new Date()) {
-        throw new Error("Seu plano expirou. Renove em /billing para publicar formulários.")
-      }
-
-      const publishedCount = publishedResult[0]?.total ?? 0
-      const quota = owner?.formQuota ?? 3
-
-      if (publishedCount >= quota) {
-        throw new Error(`Limite de ${quota} formulário${quota !== 1 ? "s" : ""} publicado${quota !== 1 ? "s" : ""} atingido. Faça uma recarga para publicar mais.`)
-      }
+    await applyPayloadLive(formId, data)
+    if (publishing) {
+      const published = await publishForm(formId)
+      if (!published.success) throw new Error("Falha ao publicar formulário.")
     }
+    await clearFormDraft(formId)
 
-    // 2. Perform updates
-    const promises: Promise<any>[] = [
-      updateForm(formId, input),
-    ]
-
-    if (questions.length > 0) {
-      promises.push(upsertQuestions(formId, questions))
-    }
-
-    if (shouldPublish && form.status === "draft") {
-      promises.push(publishForm(formId))
-    }
-
-    await Promise.all(promises)
-
-    revalidatePath("/dashboard")
-    revalidatePath(`/builder/${formId}`)
-    revalidatePath(`/f/${input.slug || form.slug}`)
-    
+    revalidateFormPaths(formId, [form.slug, data.slug])
     return { success: true }
   } catch (error) {
     return {
@@ -147,6 +183,22 @@ export async function saveAndPublishFormAction(
         code: "SAVE_ERROR",
         message: error instanceof Error ? error.message : "Erro ao salvar formulário",
       },
+    }
+  }
+}
+
+/** Throws away unpublished edits of a live form. */
+export async function discardFormDraftAction(formId: string): Promise<ApiResponse<void>> {
+  try {
+    await requireFormOwner(formId)
+    const result = await clearFormDraft(formId)
+    if (!result.success) throw new Error(result.error?.message ?? "Falha ao descartar alterações.")
+    revalidatePath(`/builder/${formId}`)
+    return { success: true }
+  } catch (error) {
+    return {
+      success: false,
+      error: { code: "DISCARD_ERROR", message: error instanceof Error ? error.message : "Erro ao descartar alterações" },
     }
   }
 }

@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   }
 
   const question = await db.query.questions.findFirst({
-    where: and(eq(questions.id, questionId), eq(questions.formId, response.formId)),
+    where: and(eq(questions.id, questionId), eq(questions.formId, response.formId), isNull(questions.archivedAt)),
     columns: { id: true },
   })
 

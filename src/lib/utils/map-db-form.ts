@@ -1,5 +1,7 @@
 import type { Form, Question, QuestionType } from "@/lib/types/form"
 import type { FormWithQuestions } from "@/lib/db/queries/forms"
+import type { FormDraft } from "@/lib/db/schema"
+import { isQuestionType } from "@/lib/builder-payload"
 
 export const DEFAULT_THEME: Form["theme"] = {
   id: "midnight",
@@ -53,5 +55,37 @@ export function mapDbForm(dbForm: FormWithQuestions): Form {
     createdAt: dbForm.createdAt.toISOString(),
     updatedAt: dbForm.updatedAt.toISOString(),
     publishedAt: dbForm.publishedAt?.toISOString(),
+  }
+}
+
+/**
+ * Overlays unpublished builder edits (`forms.draft`) on a live form so the
+ * builder reopens where the user left off. Publication status, counters and
+ * timestamps stay those of the live form.
+ */
+export function applyFormDraft(form: Form, draft: FormDraft | null | undefined): Form {
+  if (!draft) return form
+  return {
+    ...form,
+    title: draft.title,
+    description: draft.description ?? undefined,
+    slug: draft.slug,
+    theme: draft.theme ?? form.theme,
+    settings: draft.settings ?? form.settings,
+    questions: draft.questions.flatMap((q): Question[] =>
+      isQuestionType(q.type)
+        ? [{
+            id: q.id,
+            formId: form.id,
+            type: q.type,
+            title: q.title,
+            description: q.description ?? undefined,
+            required: q.required,
+            order: q.order,
+            properties: q.properties ?? {},
+            logicRules: q.logicRules ?? [],
+          }]
+        : []
+    ),
   }
 }

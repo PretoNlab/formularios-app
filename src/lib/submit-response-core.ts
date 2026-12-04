@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { eq, asc, and, gte, sql } from "drizzle-orm"
+import { eq, asc, and, gte, isNull, sql } from "drizzle-orm"
 import { createHash } from "crypto"
 import { db } from "@/lib/db/client"
 import { forms, questions, responses, answers, users } from "@/lib/db/schema"
@@ -205,7 +205,7 @@ export async function submitResponseCore(params: {
       order: questions.order,
     })
     .from(questions)
-    .where(eq(questions.formId, formId))
+    .where(and(eq(questions.formId, formId), isNull(questions.archivedAt)))
     .orderBy(asc(questions.order))
 
   const validQuestionIds = new Set(formQuestions.map((q) => q.id))

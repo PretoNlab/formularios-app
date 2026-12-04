@@ -91,6 +91,11 @@ export const forms = pgTable("forms", {
   viewCount: integer("view_count").default(0).notNull(),
   shareToken: text("share_token").unique(),
   isAnalyticsPublic: boolean("is_analytics_public").default(false).notNull(),
+
+  // Edições ainda não publicadas de um form publicado/encerrado (auto-save).
+  // O form no ar continua lendo as colunas/perguntas normais até "Atualizar".
+  draft: jsonb("draft").$type<FormDraft>(),
+
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
   publishedAt: timestamp("published_at"),
@@ -118,6 +123,10 @@ export const questions = pgTable("questions", {
 
   // Lógica condicional
   logicRules: jsonb("logic_rules").$type<LogicRule[]>().default([]),
+
+  // Pergunta removida do form mas com respostas: some do formulário, mas é
+  // mantida para preservar as respostas antigas (resultados e exportação).
+  archivedAt: timestamp("archived_at"),
 
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -232,6 +241,28 @@ export const answersRelations = relations(answers, ({ one }) => ({
 }))
 
 // ─── Type Definitions (referenced by $type above) ───
+
+/** Snapshot of builder state saved while a live form is being edited. */
+export interface FormDraftQuestion {
+  id: string
+  type: string
+  title: string
+  description: string | null
+  required: boolean
+  order: number
+  properties: QuestionProperties
+  logicRules: LogicRule[]
+}
+
+export interface FormDraft {
+  title: string
+  description: string | null
+  slug: string
+  theme: FormThemeConfig
+  settings: FormSettings
+  questions: FormDraftQuestion[]
+  savedAt: string
+}
 
 export interface FormThemeConfig {
   id: string
