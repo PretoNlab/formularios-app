@@ -87,6 +87,8 @@ export interface FormRendererProps {
     className?: string
     /** When true, shows an offline-queued notice on the completion screen */
     pendingSync?: boolean
+    /** When true (free plan public forms), renders subtle viral attribution badge */
+    showBranding?: boolean
 }
 
 async function executeFormSubmit(
@@ -110,6 +112,7 @@ export function FormRenderer({
     initialState,
     className = "",
     pendingSync = false,
+    showBranding = false,
 }: FormRendererProps) {
     const questions = [...form.questions].sort((a, b) => a.order - b.order)
     const { settings, theme } = form
@@ -261,6 +264,19 @@ export function FormRenderer({
     // ── CSS variables from theme ──
     const cssVars = getThemeCSSVariables(theme)
 
+    const brandingHref = `https://formularios.ia.br/?utm_source=powered_by&utm_medium=form_badge&utm_campaign=${encodeURIComponent(form.slug)}`
+    const brandingBadge = showBranding ? (
+        <a
+            href={brandingHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ff-branding-badge"
+            aria-label="Criado com formularios.ia"
+        >
+            ✦ Criado com <strong>formularios.ia</strong>
+        </a>
+    ) : null
+
     // ── Completed screen ──
     // Completed without landing on an end screen (no thank-you/coupon screen,
     // or logic ended the form before reaching it).
@@ -291,6 +307,7 @@ export function FormRenderer({
                         </div>
                     </div>
                 </div>
+                {brandingBadge}
             </div>
         )
     }
@@ -431,6 +448,7 @@ export function FormRenderer({
                     )}
                 </div>
             </div>
+            {brandingBadge}
         </div>
     )
 }

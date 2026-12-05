@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import {
   CheckCircle2, Gift, Star, ShoppingCart,
-  CalendarDays, BarChart3, FileText, Zap, AlertTriangle,
+  CalendarDays, BarChart3, FileText, Zap, AlertTriangle, ArrowRight, ShieldCheck,
 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -20,6 +21,7 @@ interface Transaction {
 }
 
 interface BillingClientProps {
+  userEmail: string
   plan: string
   planExpiresAt: string | null
   responseQuota: number
@@ -27,6 +29,20 @@ interface BillingClientProps {
   formQuota: number
   publishedFormsCount: number
   transactions: Transaction[]
+}
+
+function buildFounderPurchaseHref(userEmail: string): string {
+  const customCheckout = process.env.NEXT_PUBLIC_FOUNDER_CHECKOUT_URL
+  if (customCheckout) return customCheckout
+
+  const whatsapp = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP?.replace(/\D/g, "")
+  const message = `Olá! Quero garantir minha vaga no Lote Fundador (R$ 499 / 12 meses) do formularios.ia para a conta ${userEmail}. Pode me enviar a chave/QR Code Pix?`
+  if (whatsapp) {
+    return `https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`
+  }
+
+  const subject = "Quero garantir minha vaga no Lote Fundador — formularios.ia"
+  return `mailto:contato@formularios.ia.br?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -75,6 +91,7 @@ function txIcon(type: string, amount: number) {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export function BillingClient({
+  userEmail,
   plan,
   planExpiresAt,
   responseQuota,
@@ -84,6 +101,7 @@ export function BillingClient({
   transactions,
 }: BillingClientProps) {
   const isFounder = plan === "founder"
+  const founderHref = buildFounderPurchaseHref(userEmail)
   const planActive = isFounder && (!planExpiresAt || new Date(planExpiresAt) > new Date())
   const planExpired = isFounder && planExpiresAt && new Date(planExpiresAt) <= new Date()
 
@@ -157,14 +175,14 @@ export function BillingClient({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
             {[
               "Até 10 formulários publicados",
-              "Rascunhos ilimitados",
               "Até 2.500 respostas por ano",
-              "Personalização básica",
-              "Exportação de respostas",
-              "Suporte padrão",
+              "Sem selo 'Feito com formularios.ia'",
+              "Roleta, Raspadinha e Cupom garantido",
+              "Consumidores Sintéticos (SSR) e IA",
+              "Webhooks, Google Sheets e CSV",
             ].map((item) => (
               <div key={item} className="flex items-center gap-2 text-muted-foreground">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
@@ -173,11 +191,17 @@ export function BillingClient({
             ))}
           </div>
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 p-4 flex items-start gap-3">
-            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-sm text-amber-700 dark:text-amber-300">
-              Compra temporariamente indisponível. Entre em contato pelo suporte se quiser entrar no Lote Fundador.
-            </div>
+          <div className="pt-1 space-y-3">
+            <Button asChild size="lg" className="w-full rounded-xl font-bold text-base h-12 gap-2">
+              <a href={founderHref} target={founderHref.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer">
+                Garantir minha vaga via Pix (R$ {FOUNDER_PLAN.priceReais})
+                <ArrowRight className="h-4 w-4" />
+              </a>
+            </Button>
+            <p className="text-xs text-muted-foreground text-center flex items-center justify-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
+              Ativação direta na conta <strong>{userEmail}</strong> · Garantia incondicional de 7 dias
+            </p>
           </div>
         </div>
       )}

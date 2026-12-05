@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server"
 import {
   Sparkles, ArrowRight, CheckCircle2, ChevronDown, ChevronRight,
   MessageCircle, Brain, Palette, ShieldCheck, Upload, Layers,
-  FileText, BarChart3, Globe, Zap,
+  FileText, BarChart3, Globe, Zap, Gift, FlaskConical,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -139,7 +139,7 @@ function ProofBar() {
     { icon: Globe, label: "Dados hospedados no Brasil" },
     { icon: ShieldCheck, label: "LGPD por padrão" },
     { icon: MessageCircle, label: "Suporte em português" },
-    { icon: Zap, label: "26 tipos de campo nativos" },
+    { icon: Zap, label: "29 tipos de campo nativos" },
   ]
   return (
     <section className="border-y bg-muted/30">
@@ -313,6 +313,43 @@ function Solution() {
               </p>
             </div>
           </div>
+
+          {/* Bloco D — Promoções Gamificadas + Consumidores Sintéticos */}
+          <div className="grid md:grid-cols-2 gap-12 items-center">
+            <div className="space-y-4 md:order-2">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50">
+                <Gift className="h-5 w-5 text-amber-600" />
+              </div>
+              <h3 className="text-2xl md:text-3xl font-bold font-headline">Roleta de cupons e pré-teste com IA.</h3>
+              <p className="text-lg text-muted-foreground leading-relaxed">
+                Entregue cupons únicos no final da pesquisa com Roleta ou Raspadinha (1 por CPF ou WhatsApp, com controle de estoque). E antes de rodar anúncios, simule 20 consumidores brasileiros pelo método científico SSR para achar onde seu formulário trava.
+              </p>
+              <Link href="/consumidores-sinteticos" className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600 hover:underline">
+                <FlaskConical className="h-4 w-4" />
+                Conhecer o Simulador SSR →
+              </Link>
+            </div>
+            <div className="rounded-2xl border bg-card shadow-sm p-8 md:order-1 space-y-4">
+              <div className="rounded-xl border bg-amber-500/5 border-amber-500/20 p-4 flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest">Roleta / Raspadinha</p>
+                  <p className="font-bold text-sm mt-0.5">15% OFF na próxima compra</p>
+                </div>
+                <span className="font-mono text-xs font-bold px-3 py-1.5 rounded-lg bg-background border">
+                  VIP-K7P2QX
+                </span>
+              </div>
+              <div className="rounded-xl border bg-violet-500/5 border-violet-500/20 p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-bold text-violet-700 uppercase tracking-widest">Painel Sintético (SSR)</p>
+                  <span className="text-xs font-bold text-emerald-600">Score 3.9 / 5.0</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  &ldquo;Gostei da proposta, mas senti falta da opção de pagamento por boleto PJ na pergunta 4.&rdquo;
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -480,8 +517,8 @@ function Pricing() {
               {[
                 "Até 3 formulários publicados",
                 "Rascunhos ilimitados",
-                "50 respostas pra testar",
-                "Todos os 26 tipos de campo nativos (WhatsApp, CPF e CNPJ)",
+                "50 respostas + créditos de IA de boas-vindas",
+                "Todos os 29 tipos de campo (WhatsApp, CPF, CNPJ e Cupom)",
                 "Formato conversacional",
               ].map((f) => (
                 <li key={f} className="flex items-start gap-2">
@@ -514,12 +551,12 @@ function Pricing() {
             </div>
             <ul className="space-y-2.5 flex-1 text-sm">
               {[
-                "Até 10 formulários publicados",
-                "2.500 respostas por ano",
-                "Lógica condicional avançada",
-                "Análise com IA",
-                "Webhooks e integrações",
-                "Suporte por e-mail em português",
+                "Até 10 formulários publicados e 2.500 respostas/ano",
+                "Sem selo 'Criado com formularios.ia'",
+                "Roleta de prêmios, Raspadinha e Cupom garantido",
+                "Consumidores Sintéticos (SSR) e insights com IA",
+                "Lógica condicional, Webhooks e Google Sheets",
+                "Suporte direto em português",
               ].map((f) => (
                 <li key={f} className="flex items-start gap-2 text-background/80">
                   <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-violet-400" />

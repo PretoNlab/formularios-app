@@ -36,6 +36,7 @@ export default async function BillingPage() {
 
   return (
     <BillingClient
+      userEmail={user.email}
       plan={user.plan}
       planExpiresAt={user.planExpiresAt?.toISOString() ?? null}
       responseQuota={user.responseQuota}

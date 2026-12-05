@@ -110,6 +110,8 @@ export default async function PublicFormPage({
   if (!isPreview) after(() => incrementViewCount(slug))
 
   const form = mapDbForm(dbForm)
+  const ownerPlan = dbForm.createdBy?.plan ?? "free"
+  const showBranding = !isPreview && ownerPlan === "free"
 
   return (
     <main className="h-screen w-full">
@@ -118,7 +120,7 @@ export default async function PublicFormPage({
           <span>Modo Preview — as respostas não serão salvas</span>
         </div>
       )}
-      <FormRendererPage form={form} isPreview={isPreview} />
+      <FormRendererPage form={form} isPreview={isPreview} showBranding={showBranding} />
     </main>
   )
 }

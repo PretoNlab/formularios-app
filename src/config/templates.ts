@@ -445,6 +445,65 @@ export const FORM_TEMPLATES: FormTemplate[] = [
       { type: "thank_you", order: 8, required: false, title: "Ficha recebida!", description: "Um de nossos corretores especialistas vai te chamar no WhatsApp com a seleção de imóveis!" },
     ],
   },
+
+  // ─── NPS Pós-Compra + Roleta de Cupom ─────────────────────────────────────
+  {
+    id: "nps-prize-wheel",
+    title: "NPS Pós-Compra + Roleta de Desconto",
+    description: "Aumente a taxa de resposta oferecendo um cupom garantido revelado na roleta ao final da pesquisa.",
+    category: "feedback",
+    color: "from-amber-500 to-orange-600",
+    accent: "#d97706",
+    estimatedTime: "~1 min",
+    questions: [
+      { type: "welcome", order: 0, required: false, title: "Avalie sua compra e gire a roleta!", description: "Responda 3 perguntas rápidas e libere um cupom exclusivo para o seu próximo pedido." },
+      { type: "whatsapp", order: 1, required: true, title: "Qual é o seu WhatsApp? (usado para validar 1 cupom por cliente)" },
+      { type: "nps", order: 2, required: true, title: "De 0 a 10, quanto você recomendaria nossa loja para um amigo?" },
+      { type: "long_text", order: 3, required: false, title: "O que mais gostou ou o que podemos melhorar?" },
+      {
+        type: "prize_wheel",
+        order: 4,
+        required: false,
+        title: "Gire a roleta para revelar seu presente!",
+        description: "Obrigado pelo feedback! Use seu código exclusivo no caixa ou no site.",
+        properties: {
+          couponDiscount: "15% OFF na próxima compra",
+          couponPrefix: "CLIENTE15",
+          couponValidityDays: 30,
+        },
+      },
+    ],
+  },
+
+  // ─── Cadastro VIP + Raspadinha de Bônus ───────────────────────────────────
+  {
+    id: "vip-scratch-card",
+    title: "Lista VIP no WhatsApp + Raspadinha",
+    description: "Capture nome, WhatsApp e CPF validados entregando um voucher único na raspadinha interativa.",
+    category: "vendas",
+    color: "from-violet-600 to-purple-800",
+    accent: "#7c3aed",
+    estimatedTime: "~1 min",
+    questions: [
+      { type: "welcome", order: 0, required: false, title: "Entre na Lista VIP e raspe seu bônus", description: "Cadastre-se em menos de 1 minuto para liberar seu código promocional." },
+      { type: "short_text", order: 1, required: true, title: "Como podemos te chamar?" },
+      { type: "whatsapp", order: 2, required: true, title: "Qual é o seu melhor WhatsApp?" },
+      { type: "cpf", order: 3, required: true, title: "Confirme seu CPF para gerar seu voucher único" },
+      {
+        type: "scratch_card",
+        order: 4,
+        required: false,
+        title: "Raspe o cartão abaixo para ver seu voucher!",
+        description: "Apresente ou aplique este código antes do vencimento.",
+        properties: {
+          couponDiscount: "R$ 30 de bônus",
+          couponPrefix: "VIP30",
+          couponValidityDays: 15,
+          couponStock: 100,
+        },
+      },
+    ],
+  },
 ]
 
 export const TEMPLATE_CATEGORIES: Record<FormTemplate["category"], string> = {

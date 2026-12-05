@@ -845,4 +845,36 @@ kbd {
     border-radius: 0 !important;
   }
 }
+
+/* ── Viral Attribution Badge (Free Plan) ── */
+.ff-branding-badge {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+  text-decoration: none;
+  color: var(--ff-text);
+  background: color-mix(in srgb, var(--ff-card) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ff-muted) 25%, transparent);
+  backdrop-filter: blur(8px);
+  opacity: 0.78;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.ff-branding-badge:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+@media (max-width: 600px) {
+  .ff-branding-badge {
+    position: static;
+    margin-top: 20px;
+  }
+}
 `

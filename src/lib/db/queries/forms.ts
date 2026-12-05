@@ -14,7 +14,10 @@ type FormRow = typeof forms.$inferSelect
 type QuestionRow = typeof questions.$inferSelect
 
 export type FormListItem = FormRow & { questionCount: number }
-export type FormWithQuestions = FormRow & { questions: QuestionRow[] }
+export type FormWithQuestions = FormRow & {
+  questions: QuestionRow[]
+  createdBy?: { plan: string } | null
+}
 
 // ─── Input types ─────────────────────────────────────────────────────────────
 
@@ -76,6 +79,7 @@ export const getFormBySlug = cache(
         where: eq(forms.slug, slug),
         with: {
           questions: { where: isNull(questions.archivedAt), orderBy: (q, { asc }) => [asc(q.order)] },
+          createdBy: { columns: { plan: true } },
         },
       })
 

@@ -51,4 +51,12 @@ describe("FormRenderer — coupon screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /OK/ }))
     await waitFor(() => expect(screen.getByText(/Não foi possível gerar/)).toBeInTheDocument())
   })
+
+  it("renders viral attribution badge only when showBranding is true", () => {
+    const { rerender } = render(<FormRenderer form={makeForm([name, coupon])} showBranding={true} />)
+    expect(screen.getByRole("link", { name: /Criado com formularios\.ia/i })).toBeInTheDocument()
+
+    rerender(<FormRenderer form={makeForm([name, coupon])} showBranding={false} />)
+    expect(screen.queryByRole("link", { name: /Criado com formularios\.ia/i })).toBeNull()
+  })
 })

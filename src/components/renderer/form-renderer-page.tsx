@@ -17,6 +17,7 @@ function isRewardResult(value: unknown): value is RewardResult {
 interface FormRendererPageProps {
   form: Form
   isPreview?: boolean
+  showBranding?: boolean
 }
 
 type ClientMeta = {
@@ -34,7 +35,7 @@ function getDeviceType(): "desktop" | "mobile" | "tablet" {
   return "desktop"
 }
 
-export function FormRendererPage({ form, isPreview }: FormRendererPageProps) {
+export function FormRendererPage({ form, isPreview, showBranding }: FormRendererPageProps) {
   const searchParams = useSearchParams()
   const clientMetaRef = useRef<ClientMeta>({})
   const responseIdRef = useRef<string | null>(null)
@@ -234,6 +235,7 @@ export function FormRendererPage({ form, isPreview }: FormRendererPageProps) {
         onProgress={handleProgress}
         initialState={initialState}
         pendingSync={offlineQueued}
+        showBranding={showBranding}
       />
     </>
   )
